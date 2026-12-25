@@ -4,7 +4,8 @@
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 REPO=$PWD
-BASE=$(mktemp -d "${TEST_FOLDER:-$HOME/.cache}/homebase-test.XXXXXX") || exit 1
+PLACE=${TEST_FOLDER:-$HOME/.cache}
+mkdir -p "$PLACE" && BASE=$(mktemp -d "$PLACE/homebase-test.XXXXXX") || exit 1
 OUT=$BASE/out
 # shellcheck source=tests/lib.sh
 . tests/lib.sh

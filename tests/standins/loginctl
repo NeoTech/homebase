@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Stand-in for loginctl.
+case "$*" in
+  show-user*) if [ -e "$HOME/.standin-linger" ]; then echo yes; else echo no; fi ;;
+  *enable-linger) [ -z "${NO_LINGER:-}" ] && : >"$HOME/.standin-linger" ;;
+esac

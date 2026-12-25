@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# homebase: makes one Linux server ready for several coding agents. See README.md.
+set -uo pipefail
+
+ROOT=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd) || exit 1
+VERSION=0.1.0
+TOOLS=(coor sccache buildq roost)
+
+usage() {
+  cat <<'EOF'
+Makes one Linux server ready for several coding agents.
+
+  homebase check                    what this machine has and what is missing
+  homebase install [TOOL...]        coor, sccache, buildq, roost; without a name: all
+  homebase workers [NAME...]        one folder, one coor home and one token for each agent
+      --repo OWNER/NAME             the repository to clone (default: the channel of coor)
+      --tool claude|codex           the agent program (default: claude)
+      --role reader|sender|worker   what it may do on the broker (default: worker)
+      --admin-home FOLDER           make the tokens with this admin login of coor;
+                                    without it, coor asks you to sign in with GitHub
+  homebase doctor                   one line for each part: ok, or what to do
+  homebase update [TOOL...]         the versions of the file `versions`
+  homebase update --back TOOL       the version before
+  homebase uninstall [TOOL...]      takes out what homebase put in, and nothing else
+
+  --check     with install, workers, update, uninstall: only say what would change
+  --help, --version
+
+HOMEBASE_SRC_COOR, HOMEBASE_SRC_BUILDQ and HOMEBASE_SRC_ROOST name a local folder with the
+source, or with the finished program, to use in place of the address in `versions`.
+EOF
+}
+
+# shellcheck source=lib/common.sh
+. "$ROOT/lib/common.sh"
+# shellcheck source=lib/tools.sh
+. "$ROOT/lib/tools.sh"
+# shellcheck source=lib/workers.sh
+. "$ROOT/lib/workers.sh"
+# shellcheck source=lib/doctor.sh
+. "$ROOT/lib/doctor.sh"
+
+# Sets PICKED to the tools that are named, in the order of TOOLS; without a name to all.
+pick() {
+  local t name
+  PICKED=()
+  for name in "$@"; do
+    [[ " ${TOOLS[*]} " == *" $name "* ]] || die "there is no tool '$name'. The tools: ${TOOLS[*]}"
+  done
+  for t in "${TOOLS[@]}"; do
+    if [ $# = 0 ] || [[ " $* " == *" $t "* ]]; then PICKED+=("$t"); fi
+  done
+}
+
+main() {
+  local args=() a back=0 failed=0 t
+  for a in "$@"; do
+    case $a in
+      --check) DRY=1 ;;
+      --back) back=1 ;;
+      -h | --help) usage; exit 0 ;;
+      --version) echo "homebase $VERSION"; exit 0 ;;
+      *) args+=("$a") ;;
+    esac
+  done
+  set -- ${args[@]+"${args[@]}"}
+  [ $# -gt 0 ] || { usage; exit 2; }
+  local command=$1
+  shift
+  [ "$back" = 0 ] || [ "$command" = update ] || die "--back goes with update"
+  [ "$(uname -s)" = Linux ] || die "homebase is for Linux only"
+  [ "$(id -u)" != 0 ] || die "do not run homebase as root. Use the account in which the agents run"
+
+  case $command in
+    check | doctor)
+      [ $# = 0 ] || die "$command takes no names"
+      "run_$command" ;;
+    install)
+      pick "$@"
+      for t in "${PICKED[@]}"; do
+        head_line "$t"
+        "install_$t" || failed=1
+      done
+      finish "$failed" ;;
+    workers) run_workers "$@" || failed=1; finish "$failed" ;;
+    update)
+      if [ "$back" = 1 ]; then
+        [ $# = 1 ] || die "name one tool: homebase update --back buildq"
+        pick "$1"
+        go_back "$1" || failed=1
+      else
+        pick "$@"
+        for t in "${PICKED[@]}"; do update_tool "$t" || failed=1; done
+      fi
+      finish "$failed" ;;
+    uninstall)
+      pick "$@"
+      for ((a = ${#PICKED[@]} - 1; a >= 0; a--)); do uninstall_tool "${PICKED[a]}" || failed=1; done
+      after_uninstall
+      finish "$failed" ;;
+    *) die "there is no command '$command'. See: homebase --help" ;;
+  esac
+}
+
+main "$@"

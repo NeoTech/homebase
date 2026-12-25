@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Stand-in for buildq.
+echo "threads  0 of 4 in use"
+echo "running  $(cat "$HOME/builds" 2>/dev/null || echo 0) of at most 2"

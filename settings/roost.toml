@@ -1,0 +1,8 @@
+# Settings of roost, begun by homebase. All settings: https://github.com/NeoTech/roost
+# `homebase workers` adds sessions here until you change the file. Then it only shows you the
+# lines to add.
+
+[limits]
+min_memory = "2G"
+min_disk = "50G"
+old_build = "3h"

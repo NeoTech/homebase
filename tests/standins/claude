@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Stand-in for an agent: it shows a prompt and reads lines.
+echo "start $PWD TMPDIR=$TMPDIR $*" >>"$HOME/agent-starts"
+echo "? for shortcuts"
+while read -r line; do
+  if [ "$line" = /exit ]; then echo "Resume this session with:"; exit; fi
+done

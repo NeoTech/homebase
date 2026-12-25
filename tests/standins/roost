@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Stand-in for roost.
+U=$HOME/.config/systemd/user
+case $1 in
+  doctor) [ -f "$HOME/.config/roost/config.toml" ] ;;
+  install) echo "# roost" >"$U/roost.timer"; systemctl --user enable --now roost.timer ;;
+  uninstall) systemctl --user disable --now roost.timer; rm "$U/roost.timer" ;;
+esac

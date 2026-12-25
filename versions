@@ -1,0 +1,10 @@
+# What `homebase install` and `homebase update` put in: the address, and the exact commit.
+# git checks the content of a commit by its hash. The program of coor comes from its GitHub
+# release COOR_TAG; the installer of coor checks its sha256.
+COOR_URL=https://github.com/NeoTech/agent-swarm
+COOR_COMMIT=90f125b04b95b1d89735dcfbfe733f5575a9ba6b
+COOR_TAG=v0.1.20
+BUILDQ_URL=https://github.com/NeoTech/buildq
+BUILDQ_COMMIT=cf104761b962defb32e3fe1e0eec47ba8fe6f870
+ROOST_URL=https://github.com/NeoTech/roost
+ROOST_COMMIT=ef5c9e16e97fcfedda7d67d9f21bc461f3d0f081

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Stand-in for sccache: it answers, or it hangs.
+[ ! -e "$HOME/sccache-hangs" ]

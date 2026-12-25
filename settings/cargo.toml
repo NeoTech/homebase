@@ -1,0 +1,3 @@
+# Written by homebase: all Rust builds of this user go through sccache.
+[build]
+rustc-wrapper = "sccache"

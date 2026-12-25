@@ -1,0 +1,15 @@
+# Written by homebase; `homebase uninstall sccache` removes it.
+[Unit]
+Description=sccache server, one for all builds of this user
+
+[Service]
+# A clean environment (env -i). A server that a build starts keeps the variables of that build,
+# also the pipe that shares out its compiler threads. When the build is gone, the server can
+# hang, and then all builds stand still.
+ExecStart=/usr/bin/env -i "HOME=@HOME@" "PATH=@PATH@" "TMPDIR=@HOME@/.cache/sccache-tmp" "SCCACHE_CONF=@HOME@/.config/sccache/config" SCCACHE_SERVER_PORT=@PORT@ SCCACHE_IDLE_TIMEOUT=0 SCCACHE_START_SERVER=1 SCCACHE_NO_DAEMON=1 "@SCCACHE@"
+ExecStartPre=/usr/bin/env mkdir -p "@HOME@/.cache/sccache-tmp"
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Stand-in for coor: the few commands that homebase uses, with files in place of a broker.
+echo "coor $*" >>"$HOME/calls"
+value() { # value NAME ARGS...: what follows the option NAME
+  local name=$1; shift
+  while [ $# -gt 0 ]; do [ "$1" != "$name" ] || { echo "$2"; return; }; shift; done
+}
+private() { [ "$(stat -c %a "$1")" = 600 ] || { echo "coor: $1 is not private" >&2; exit 2; }; }
+case "$1 ${2:-}" in
+  "--version ") echo "coor 0.0.0 (stand-in)" ;;
+  "token issue")
+    out=$(value --out "$@") home=$(value --home "$@")
+    [ -s "$home/credentials" ] || { echo "coor: no admin login in $home" >&2; exit 2; }
+    [ ! -e "$out" ] || { echo "coor: $out exists" >&2; exit 2; }
+    (umask 077; echo "token = \"SECRET-$3\"" >"$out") ;;
+  "agent new")
+    folder=$HOME/agents/$3
+    if [[ " $* " == *" --check "* ]]; then [ -s "$folder/coor/credentials" ] && [ -d "$folder/project/.git" ]; exit; fi
+    file=$(value --token-file "$@")
+    [ -z "$file" ] || private "$file"
+    mkdir -p "$folder" && mkdir -m 700 "$folder/coor"
+    if [ -n "$file" ]; then cp "$file" "$folder/coor/credentials"; else (umask 077; echo signed-in >"$folder/coor/credentials"); fi
+    git init -q "$folder/project"
+    printf '#!/bin/sh\ncd %s/project && exec %s\n' "$folder" "$(value --tool "$@")" >"$folder/start.sh"
+    chmod 700 "$folder/start.sh" ;;
+  "doctor --home") private "$3/credentials" ;;
+  "wrap --home") while [ "$1" != -- ]; do shift; done; shift; "$@" ;;
+  *) echo "coor stand-in: what is $*?" >&2; exit 2 ;;
+esac

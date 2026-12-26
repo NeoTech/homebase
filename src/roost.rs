@@ -59,6 +59,8 @@ pub struct Server {
     pub model: String,
     /// None: keep the key that is there; without one, a word that is no secret.
     pub key: Option<Secret>,
+    /// A session waits until the server is there and lists the model.
+    pub wait: bool,
 }
 
 /// A profile to write.
@@ -109,7 +111,7 @@ impl Profile {
             let file = env_file(home, &self.name);
             let short = file.strip_prefix(home).map_or(file.display().to_string(), |p| format!("~/{}", p.display()));
             t += &format!("env_file = {}\n", q(&short));
-            if s.url.starts_with("http://") {
+            if s.wait && s.url.starts_with("http://") {
                 t += "# A session starts only when the server is there and has the model.\nserver = {}\n";
             }
             t += &format!("\n[profile.{}.env]\n", self.name);
@@ -504,6 +506,13 @@ pub fn need_new(c: &mut Ctx) -> Res {
     c.undone(&format!("this roost is too old for profiles, it must be {} or later: {how}", pinned("ROOST_MIN")))
 }
 
+/// The new key of a profile, or the one that is in its file.
+pub fn key_for(c: &Ctx, p: &Profile) -> Option<Secret> {
+    let old =
+        || std::fs::read_to_string(env_file(&c.home, &p.name)).ok().and_then(|t| env_value(&t, "ANTHROPIC_AUTH_TOKEN"));
+    p.server.as_ref().and_then(|s| s.key.clone()).or_else(|| old().map(Secret::new))
+}
+
 /// The private file with the address and the key of a model server.
 pub fn write_key(c: &mut Ctx, p: &Profile) -> Res {
     if p.kind != Kind::Local || p.extends.is_some() {
@@ -511,8 +520,7 @@ pub fn write_key(c: &mut Ctx, p: &Profile) -> Res {
     }
     let Some(s) = &p.server else { return usage("a profile for a model server needs --url and --model") };
     let file = env_file(&c.home, &p.name);
-    let old = std::fs::read_to_string(&file).ok().and_then(|t| env_value(&t, "ANTHROPIC_AUTH_TOKEN"));
-    let key = s.key.as_ref().map(|k| k.for_file().to_string()).or(old).unwrap_or_else(|| "none".into());
+    let key = key_for(c, p).map_or("none".into(), |k| k.for_file().to_string());
     let text = format!(
         "# Written by homebase for the profile {}. It can hold a key: keep it private (mode 0600).\nANTHROPIC_BASE_URL={}\nANTHROPIC_AUTH_TOKEN={key}\n",
         p.name, s.url
@@ -555,8 +563,12 @@ mod tests {
     #[test]
     fn a_profile_for_a_model_server_and_back() {
         let mut s = settings("");
-        let server =
-            Server { url: "http://m:1".into(), model: "org/m-1".into(), key: Some(Secret::new("SECRET".into())) };
+        let server = Server {
+            url: "http://m:1".into(),
+            model: "org/m-1".into(),
+            key: Some(Secret::new("SECRET".into())),
+            wait: true,
+        };
         let mut p = Profile { server: Some(server), ..Profile::of(Kind::Local) };
         s.set_profile(&p, Path::new("/h")).unwrap();
         s.set_profile(&Profile::coordinator("claude-local", Kind::Local), Path::new("/h")).unwrap();

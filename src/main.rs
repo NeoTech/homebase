@@ -5,6 +5,7 @@ mod check;
 mod ctx;
 mod guide;
 mod job;
+mod models;
 mod person;
 mod roost;
 mod sys;
@@ -378,7 +379,7 @@ fn wish(a: &mut Args) -> Res<Wish> {
         good_key(k).map_err(Stop::Usage)?;
     }
     let server = match (url, model) {
-        (Some(url), Some(model)) => Some(Server { url, model, key }),
+        (Some(url), Some(model)) => Some(Server { url, model, key, wait: true }),
         (None, None) if key.is_none() => None,
         (None, _) => return usage("--url is missing: the address of the model server"),
         (_, None) => return usage("--model is missing: the name of the model on the server"),

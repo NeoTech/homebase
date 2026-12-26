@@ -42,6 +42,17 @@ pub fn pick(names: &[String]) -> Res<Vec<&'static str>> {
     Ok(TOOLS.into_iter().filter(|t| names.is_empty() || names.iter().any(|n| n == t)).collect())
 }
 
+/// Tools that run on Linux only, until they say something else. This is the one place for it.
+const LINUX_ONLY: [&str; 2] = ["buildq", "roost"];
+
+fn runs_here(c: &mut Ctx, tool: &str) -> Res {
+    if c.sys.name() == "Linux" || !LINUX_ONLY.contains(&tool) || c.have(tool) {
+        return Ok(());
+    }
+    let url = pinned(&format!("{}_URL", tool.to_uppercase()));
+    c.undone(&format!("{tool} runs on Linux only. See {url}"))
+}
+
 /// Values for buildq that the person gave; None: worked out from the machine.
 #[derive(Default, Clone)]
 pub struct Limits {
@@ -345,9 +356,7 @@ pub fn buildq_settings(c: &Ctx) -> PathBuf {
 }
 
 fn install_buildq(c: &mut Ctx, limits: &Limits) -> Res {
-    if c.sys.name() != "Linux" && !c.have("buildq") {
-        return c.undone("buildq runs on Linux only. See https://github.com/NeoTech/buildq");
-    }
+    runs_here(c, "buildq")?;
     install_program(c, "buildq")?;
     let m = measure(c);
     let first = limits_for(m);
@@ -372,9 +381,7 @@ fn install_buildq(c: &mut Ctx, limits: &Limits) -> Res {
 
 /// The program, tmux, and the start with the machine. Not yet the timer.
 pub fn install_roost(c: &mut Ctx) -> Res {
-    if c.sys.name() != "Linux" && !c.have("roost") {
-        return c.undone("roost runs on Linux only. See https://github.com/NeoTech/roost");
-    }
+    runs_here(c, "roost")?;
     install_program(c, "roost")?;
     if c.which("tmux").is_none() {
         let how = c.sys.packages("tmux");

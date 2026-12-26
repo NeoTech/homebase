@@ -502,3 +502,58 @@ fn the_start_script() {
     assert_eq!(code, Some(0));
     has(&t, "got install --check");
 }
+
+/// With the real curl and a small server.
+#[test]
+fn a_model_server_that_does_not_list_the_model() {
+    use std::io::{Read, Write};
+    let l = Lab::new("models");
+    l.expect(0, &["install", "roost"]);
+    let real =
+        std::env::split_paths(&std::env::var_os("PATH").unwrap()).map(|d| d.join("curl")).find(|p| p.exists()).unwrap();
+    fs::remove_file(l.tools.join("curl")).unwrap();
+    std::os::unix::fs::symlink(real, l.tools.join("curl")).unwrap();
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/v1", server.local_addr().unwrap());
+    let (send, asked) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for s in server.incoming() {
+            let (mut s, mut text) = (s.unwrap(), Vec::new());
+            let mut b = [0; 4096];
+            while !text.ends_with(b"\r\n\r\n") {
+                let n = s.read(&mut b).unwrap();
+                text.extend(&b[..n]);
+            }
+            let text = String::from_utf8(text).unwrap();
+            let right = text.contains("Authorization: Bearer SECRET-k\r\n");
+            let (code, body) = if right { ("200 OK", "{\"data\":[{\"id\":\"listed-1\"}]}") } else { ("401 No", "{}") };
+            s.write_all(
+                format!("HTTP/1.1 {code}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+                    .as_bytes(),
+            )
+            .unwrap();
+            send.send(text).unwrap();
+        }
+    });
+    let config = ".config/roost/config.toml";
+    let set = |model: &str, url: &str, key: Option<&str>| {
+        let mut a = vec!["profile", "set", "claude-local", "--url", url, "--model", model];
+        a.extend(key.map(|_| "--key-stdin"));
+        let o = l.run_with(&a, key);
+        assert_eq!(o.code, 0, "{}", o.text);
+        has_not(&o.text, "SECRET");
+        o.text
+    };
+    has(&set("other", &url, Some("SECRET-bad")), "refuses the key");
+    has(&l.read(config), "server = {}");
+    let t = set("other", &url, Some("SECRET-k"));
+    has(&t, "does not list the model other");
+    has(&t, "listed-1");
+    has_not(&l.read(config), "server = {}");
+    asked.try_iter().for_each(drop);
+    set("listed-1", &url, None); // the key that is in the file
+    has(&l.read(config), "server = {}");
+    assert_eq!(asked.try_iter().count(), 1, "one question");
+    has(&set("other", "http://127.0.0.1:1", None), "no answer now");
+    has(&l.read(config), "server = {}");
+}

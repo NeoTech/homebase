@@ -4,6 +4,7 @@
 use crate::check::{look, State};
 use crate::ctx::Ctx;
 use crate::job::{admin_folder, profiles_for, worker, Job, Wish};
+use crate::models::Answer;
 use crate::person;
 use crate::roost::{file, good_key, good_model, good_name, good_repo, good_url, Kind, Profile, Server, Settings};
 use crate::sys::measure;
@@ -485,7 +486,7 @@ fn choose_profile(c: &Ctx, job: &mut Job, who: &str) -> Res<Reply<String>> {
         let done = match kind {
             Kind::Claude => ask_remote(&mut p)?,
             Kind::Codex => true,
-            Kind::Local => (!has(kind) || ask_profile_name(&known, &mut p)?) && ask_server(None, &mut p)?,
+            Kind::Local => (!has(kind) || ask_profile_name(&known, &mut p)?) && ask_server(c, None, &mut p)?,
         };
         if done {
             let name = p.name.clone();
@@ -527,7 +528,7 @@ fn ask_profile_name(known: &[(String, String)], p: &mut Profile) -> Res<bool> {
 }
 
 /// Address, model and key. `old`: what is there now.
-fn ask_server(old: Option<(Option<String>, Option<String>)>, p: &mut Profile) -> Res<bool> {
+fn ask_server(c: &Ctx, old: Option<(Option<String>, Option<String>)>, p: &mut Profile) -> Res<bool> {
     let change = old.is_some();
     let (mut url, mut model) = old.unwrap_or_default();
     let mut i = 0;
@@ -568,11 +569,63 @@ fn ask_server(old: Option<(Option<String>, Option<String>)>, p: &mut Profile) ->
                         Some(k)
                     }
                 };
-                p.server = Some(Server { url: url.unwrap_or_default(), model: model.unwrap_or_default(), key });
-                return Ok(true);
+                p.server =
+                    Some(Server { url: url.unwrap_or_default(), model: model.unwrap_or_default(), key, wait: true });
+                return look_at_server(c, p);
             }
         }
         i += 1;
+    }
+}
+
+/// Asks the server once. When it does not list the model: another name, or no wait for it.
+/// False: back.
+fn look_at_server(c: &Ctx, p: &mut Profile) -> Res<bool> {
+    let Some(names) = not_listed(c, p) else { return Ok(true) };
+    let Some(s) = &mut p.server else { return Ok(true) };
+    if names.is_empty() {
+        tell(&format!("The server answers, but it gives no list with {}. {NO_WAIT}.", s.model));
+        s.wait = false;
+        return Ok(true);
+    }
+    say("");
+    tell(&format!(
+        "The server answers, but {} is not in its list. Some servers accept a name that they do not list.",
+        s.model
+    ));
+    let shown: Vec<&String> = names.iter().take(20).collect();
+    for (i, n) in shown.iter().enumerate() {
+        tell_item(&format!("  {}) ", i + 1), n);
+    }
+    let keep = shown.len();
+    tell_item(&format!("  {}) ", keep + 1), &format!("keep {}. {NO_WAIT}", s.model));
+    match pick(keep + 1, keep)? {
+        Reply::Back => return Ok(false),
+        Reply::Got(i) => match shown.get(i) {
+            Some(n) => s.model = (*n).clone(),
+            None => s.wait = false,
+        },
+    }
+    Ok(true)
+}
+
+const NO_WAIT: &str = "Its sessions then start without a look at the server";
+
+/// The names that the server lists, when the model is not one of them. None: it is, or the
+/// server gives no answer now; then a session waits for it.
+fn not_listed(c: &Ctx, p: &Profile) -> Option<Vec<String>> {
+    let s = p.server.as_ref().filter(|s| s.url.starts_with("http://"))?;
+    match crate::models::ask(c, &s.url, crate::roost::key_for(c, p).as_ref()) {
+        Answer::Models(names) if !names.contains(&s.model) => Some(names),
+        Answer::Models(_) => None,
+        Answer::RefusesKey => {
+            tell("The server refuses the key. Its sessions wait until the key is right.");
+            None
+        }
+        Answer::None => {
+            tell("The server gives no answer now. Its sessions wait until it does.");
+            None
+        }
     }
 }
 
@@ -743,7 +796,7 @@ fn change_worker(c: &mut Ctx) -> Res {
             _ => {
                 let p = server.unwrap_or_default();
                 let mut new = Profile { name: p.clone(), ..Profile::of(Kind::Local) };
-                if !ask_server(Some(s.server(c, &p)), &mut new)? {
+                if !ask_server(c, Some(s.server(c, &p)), &mut new)? {
                     continue;
                 }
                 a.job.profiles.push(new);
@@ -869,5 +922,14 @@ pub fn ask_missing_profile(c: &Ctx, job: &mut Job, who: &str) -> Res<Option<Stri
 
 /// The profiles for a name from the command line.
 pub fn wished(c: &Ctx, name: &str, wish: &Wish) -> Res<Vec<Profile>> {
-    profiles_for(&Settings::load(c)?, name, wish).map_err(Stop::Usage)
+    let mut all = profiles_for(&Settings::load(c)?, name, wish).map_err(Stop::Usage)?;
+    for p in &mut all {
+        let Some(names) = not_listed(c, p) else { continue };
+        let Some(s) = &mut p.server else { continue };
+        s.wait = false;
+        let list =
+            if names.is_empty() { "It gives no list.".into() } else { format!("It lists: {}.", names.join(", ")) };
+        tell(&format!("The server answers, but it does not list the model {}. {list} {NO_WAIT}.", s.model));
+    }
+    Ok(all)
 }

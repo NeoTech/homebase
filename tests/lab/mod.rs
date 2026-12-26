@@ -53,11 +53,11 @@ impl Lab {
             let from = std::env::split_paths(&path).map(|d| d.join(p)).find(|f| f.exists());
             std::os::unix::fs::symlink(from.unwrap_or_else(|| panic!("the tests need {p}")), tools.join(p)).unwrap();
         }
-        for p in ["systemctl", "loginctl", "sccache", "cargo", "claude"] {
+        for p in ["systemctl", "loginctl", "sccache", "cargo", "claude", "curl"] {
             fs::copy(standins().join(p), tools.join(p)).unwrap();
         }
         fs::copy(standins().join("claude"), tools.join("codex")).unwrap();
-        for p in ["tmux", "curl", "gh"] {
+        for p in ["tmux", "gh"] {
             put(&tools.join(p), "#!/bin/sh\n", 0o755);
         }
         let port = 20000 + (std::process::id() % 200) as u16 * 100 + NEXT.fetch_add(1, Ordering::Relaxed);

@@ -321,7 +321,7 @@ fn a_new_broker_and_the_admin_login() {
     t.see("That worked.");
     t.see("    coor admin cloudflare init --account broker");
     t.answer("Number", "");
-    t.see("    coor install --account broker --release v0.1.20");
+    t.see("    coor install --account broker --release v0.1.25");
     t.answer("Number", "");
     t.answer("The address that coor printed", "https://coor-broker.x.workers.dev");
     t.answer("OWNER/NAME", "team/project");
@@ -397,4 +397,34 @@ fn settings_of_the_user_are_changed_only_with_a_yes() {
     }
     let c = l.read(".config/roost/config.toml");
     has(&c, "name = \"old\"\ndir = \"~/work\"\nprofile = \"codex\"");
+}
+
+#[test]
+fn the_names_that_a_model_server_lists() {
+    let l = Lab::new("guide-models");
+    l.expect(0, &["install", "roost"]);
+    l.write("models", "{\"data\":[{\"id\":\"listed-1\"},{\"id\":\"listed-2\"}]}");
+    for (name, answer, model, waits) in [("anna", "2", "listed-2", true), ("ben", "", "typed", false)] {
+        let mut t = Term::open(&l, &["worker", "add", name, "--no-coor", "--repo", "none"], 80);
+        t.see("What kind of agent");
+        if name == "ben" {
+            t.answer("Number", "3"); // a second model server
+            t.answer("A name for this kind", "");
+        } else {
+            t.answer("Number", "2");
+        }
+        t.answer("Its address", "http://m.example:8000");
+        t.answer("as the server", "typed");
+        t.answer("Key", "SECRET-k");
+        t.see("typed is not in its list");
+        t.see("3) keep typed");
+        t.answer("Number", answer);
+        t.answer("Do it", "");
+        assert_eq!(t.end(), 0, "{}", t.all);
+        let c = l.read(".config/roost/config.toml");
+        let profile = c.rsplit("[profile.claude-local").nth(1).unwrap(); // before its [...env]
+        has(profile, &format!("model = \"{model}\""));
+        assert_eq!(profile.contains("server = {}"), waits, "{c}");
+    }
+    has_not(&l.read("calls"), "SECRET");
 }

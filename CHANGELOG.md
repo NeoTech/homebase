@@ -14,6 +14,7 @@ homebase is a program now, not a set of scripts.
 - `--edit-mine` adds lines to settings that are yours, and keeps a dated copy.
 - `check` now shows programs, services and workers together, and says `missing`, `old` or `wrong` in
   place of `FIX`.
+- buildq also on macOS.
 - `./homebase` in a clone builds the program and starts it.
 - What the scripts of 0.1 set up is recognised and stays as it is.
 

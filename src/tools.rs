@@ -43,10 +43,14 @@ pub fn pick(names: &[String]) -> Res<Vec<&'static str>> {
 }
 
 /// Tools that run on Linux only, until they say something else. This is the one place for it.
-const LINUX_ONLY: [&str; 2] = ["buildq", "roost"];
+const LINUX_ONLY: [&str; 1] = ["roost"];
+
+fn fits(system: &str, tool: &str) -> bool {
+    system == "Linux" || !LINUX_ONLY.contains(&tool)
+}
 
 fn runs_here(c: &mut Ctx, tool: &str) -> Res {
-    if c.sys.name() == "Linux" || !LINUX_ONLY.contains(&tool) || c.have(tool) {
+    if fits(c.sys.name(), tool) || c.have(tool) {
         return Ok(());
     }
     let url = pinned(&format!("{}_URL", tool.to_uppercase()));
@@ -607,6 +611,13 @@ mod tests {
         assert_eq!(f(16, 16, 400), ((8, 2), 40));
         assert_eq!(f(32, 128, 1500), ((32, 8), 100));
         assert_eq!(f(1, 1, 1), ((1, 1), 5));
+    }
+
+    #[test]
+    fn which_tools_run_where() {
+        assert!(TOOLS.iter().all(|t| fits("Linux", t)));
+        let mac: Vec<_> = TOOLS.into_iter().filter(|t| fits("macOS", t)).collect();
+        assert_eq!(mac, ["coor", "sccache", "buildq"]);
     }
 
     #[test]

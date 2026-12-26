@@ -46,6 +46,17 @@ jobs:
           persist-credentials: false
       - run: cargo test --locked --bin homebase
       - run: cargo run --locked -- check --json || [ $? = 1 ]
+      - name: Put buildq in, use it, take it out
+        run: |
+          homebase=$PWD/target/debug/homebase
+          export CARGO_HOME=$HOME/.cargo RUSTUP_HOME=$HOME/.rustup HOME=$RUNNER_TEMP/home
+          mkdir "$HOME"
+          "$homebase" install buildq
+          "$homebase" install buildq | grep "Nothing changed."
+          "$HOME/.local/bin/buildq" --status
+          "$HOME/.local/bin/buildq" cargo --version
+          "$homebase" remove buildq
+          test ! -e "$HOME/.local/bin/buildq"
 
   # Real systemd, sccache, buildq and roost; the last two are built from the file `versions`.
   container:

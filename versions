@@ -5,7 +5,7 @@ COOR_URL=https://github.com/NeoTech/agent-swarm
 COOR_COMMIT=cca47703801f6c3f04f072996bae2260d2a3e29b
 COOR_TAG=v0.1.25
 BUILDQ_URL=https://github.com/NeoTech/buildq
-BUILDQ_COMMIT=cf104761b962defb32e3fe1e0eec47ba8fe6f870
+BUILDQ_COMMIT=6ffe83a3bf2841e4112561f66ba0ff88a12361c0
 ROOST_URL=https://github.com/NeoTech/roost
 ROOST_COMMIT=d0402d0cfe7d641930664732fd6bfe7168e8116d
 # The lowest version of roost that knows profiles, `roost setup` and `roost run`. homebase writes

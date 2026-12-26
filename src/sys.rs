@@ -199,7 +199,7 @@ impl System for Other {
     }
 
     fn services(&self, _: &Ctx) -> Result<(), String> {
-        Err("homebase cannot run services on this system yet. Here `check`, `install coor` and the settings for cargo work; sccache starts with the first build".into())
+        Err("homebase cannot run services on this system yet. Here `check`, `install coor buildq` and the settings for cargo work; sccache starts with the first build".into())
     }
 
     fn active(&self, _: &Ctx, _: &str) -> bool {

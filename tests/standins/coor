@@ -25,7 +25,7 @@ case "$1 ${2:-}" in
     file=$(value --token-file "$@") work=$(value --workdir "$@")
     [ -z "$file" ] || private "$file"
     [ -z "$work" ] || [ -d "$work" ] || { echo "coor: --workdir $work is not a folder" >&2; exit 2; }
-    mkdir -p "$folder" && mkdir -p -m 700 "$folder/coor"
+    mkdir -p "$folder/coor" && chmod 700 "$folder/coor"
     if [ -n "$file" ]; then cp "$file" "$folder/coor/credentials"
     elif [ ! -s "$folder/coor/credentials" ]; then (umask 077; echo signed-in >"$folder/coor/credentials"); fi
     [ -n "$work" ] || { work=$folder/project; git init -q "$work"; }

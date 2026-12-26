@@ -221,8 +221,10 @@ pub fn install(c: &mut Ctx, tool: &str, limits: &Limits) -> Res {
     }
 }
 
+/// The settings name a channel. After the deploy of a new broker, they have only its address.
 pub fn coor_connected(c: &Ctx) -> bool {
-    c.home.join(".coor/config.toml").is_file()
+    let text = std::fs::read_to_string(c.home.join(".coor/config.toml")).unwrap_or_default();
+    text.parse::<toml_edit::DocumentMut>().is_ok_and(|d| d.contains_key("channel") || d.contains_key("channels"))
 }
 
 fn install_coor(c: &mut Ctx) -> Res {

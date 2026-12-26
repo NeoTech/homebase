@@ -54,6 +54,16 @@ pub fn channel(c: &Ctx) -> Option<String> {
     Some(name.to_string())
 }
 
+/// The name of an agent on the broker. With a sign-in at GitHub it is `gh-NUMBER.NAME`.
+fn agent_id(home: &Path, name: &str) -> String {
+    let id = || {
+        let text = std::fs::read_to_string(home.join("config.toml")).ok()?;
+        let id = text.parse::<toml_edit::DocumentMut>().ok()?.get("agent_id")?.as_str()?.to_string();
+        (!id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))).then_some(id)
+    };
+    id().unwrap_or_else(|| name.into())
+}
+
 /// A clone that stands in the folder of an agent already, for example from homebase 0.1.
 fn clone_in(folder: &Path) -> Option<PathBuf> {
     let mut all: Vec<PathBuf> = std::fs::read_dir(folder).ok()?.flatten().map(|e| e.path()).collect();
@@ -368,9 +378,9 @@ pub fn change(
 /// Takes a worker out of the settings of roost. Its session, folder and login stay.
 pub fn remove(c: &mut Ctx, name: &str) -> Res {
     let mut s = Settings::load(c)?;
-    if s.session(&c.home, name).is_none() {
+    let Some(old) = s.session(&c.home, name) else {
         return usage(format!("roost knows no '{name}'. See: homebase worker list"));
-    }
+    };
     s.remove_session(name)?;
     if !s.save(c, &format!("without {name}"), &format!("# take out the [[session]] with name = \"{name}\""))? {
         c.incomplete = true;
@@ -380,7 +390,10 @@ pub fn remove(c: &mut Ctx, name: &str) -> Res {
         "Not removed: {}, its login, its conversations, and its session if it runs now.",
         c.short(&folder(c, name))
     ));
-    c.info(&format!("To end its login on the broker: coor token revoke --agent {name} --home ADMIN-FOLDER"));
+    if let Some(home) = &old.home {
+        let id = agent_id(home, name);
+        c.info(&format!("To end its login on the broker: coor token revoke --agent {id} --home ADMIN-FOLDER"));
+    }
     Ok(())
 }
 

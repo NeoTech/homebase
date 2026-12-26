@@ -264,7 +264,9 @@ fn a_set_up_of_the_scripts() {
     let new = l.read(".config/roost/config.toml");
     has_not(&new, "command = \"claude\"");
     has(&new, "agents/anna/tmp");
-    l.expect(0, &["worker", "remove", "anna"]);
+    // After a sign-in at GitHub, the broker knows the agent under a longer name.
+    l.write("agents/anna/coor/config.toml", "agent_id = \"gh-7.anna\"\n");
+    has(&l.expect(0, &["worker", "remove", "anna"]), "coor token revoke --agent gh-7.anna --home");
     has_not(&l.read(".config/roost/config.toml"), "\"anna\"");
     assert!(l.has("agents/anna/coor/credentials") && l.has("agents/anna/project/.git"));
     l.expect(0, &["remove"]);

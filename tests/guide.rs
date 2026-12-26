@@ -323,6 +323,12 @@ fn a_new_broker_and_the_admin_login() {
     t.answer("Number", "");
     t.see("    coor install --account broker --release v0.1.25");
     t.answer("Number", "");
+    // Stopped after the deploy: it goes on with the last part.
+    t.answer("The address that coor printed", "q");
+    assert_eq!(t.end(), 0);
+    let mut t = Term::open(&l, &["login"], 80);
+    t.answer("Number [2]", "");
+    t.see("3 of 3");
     t.answer("The address that coor printed", "https://coor-broker.x.workers.dev");
     t.answer("OWNER/NAME", "team/project");
     t.answer("Do it", "");

@@ -7,7 +7,7 @@ export PATH=$HOME/.local/bin:$PATH
 OUT=/var/tmp/homebase-test.out # not in HOME: the tests compare what is there
 # shellcheck source=tests/lib.sh
 . /homebase/tests/lib.sh
-hb() { /homebase/homebase "$@"; }
+hb() { homebase "$@"; } # built into /usr/local/bin by tests/container.sh
 starts() { cat "$HOME/agent-starts" 2>/dev/null | wc -l; }
 agents() { pgrep -u dev -fc '^(/usr/bin/env )?bash [^ ]*/claude'; }
 wait_until() { # SECONDS COMMAND...
@@ -18,7 +18,7 @@ running() { [ "$(agents)" = "$1" ]; }
 
 part_without_systemd() {
   expect "check sees that there is no systemd session" 1 hb check
-  has "it names it" "FIX   systemd"
+  has "it names it" "wrong   systemd"
   expect "sccache does not go in" 1 hb install sccache
   no "and nothing is written" test -e "$HOME/.config"
 }
@@ -60,8 +60,11 @@ sccache_ok() { (: </dev/tcp/127.0.0.1/4226) 2>/dev/null; }
 
 part_agents() {
   mkdir -m 700 "$HOME/admin" && (umask 077; echo 'admin_secret = "x"' >"$HOME/admin/credentials")
-  expect "two agents" 0 hb workers --admin-home "$HOME/admin" anna ben
-  expect "again" 0 hb workers --admin-home "$HOME/admin" anna ben
+  git init -q -b main "$HOME/project"
+  git -C "$HOME/project" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m one
+  expect "two agents" 0 hb worker add --profile claude --repo "$HOME/project" --admin-home "$HOME/admin" anna ben
+  yes "each has its clone" test -d "$HOME/agents/ben/project/.git"
+  expect "again" 0 hb worker add --admin-home "$HOME/admin" anna ben
   has "nothing to do" "Nothing changed."
   expect "roost starts" 0 hb install roost
   yes "it starts both agents in tmux" wait_until 240 running 2

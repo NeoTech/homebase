@@ -7,7 +7,13 @@ value() { # value NAME ARGS...: what follows the option NAME
 }
 private() { [ "$(stat -c %a "$1")" = 600 ] || { echo "coor: $1 is not private" >&2; exit 2; }; }
 case "$1 ${2:-}" in
-  "--version ") echo "coor 0.0.0 (stand-in)" ;;
+  "--version ") echo "coor 0.1.20 (stand-in)" ;;
+  "join "*)
+    echo "Open https://example.org and type ABCD"
+    [ ! -e "$HOME/join-fails" ] || exit 1
+    mkdir -p "$HOME/.coor" && printf 'worker_url = "https://b.example"\nchannel = "%s"\n' "$2" >"$HOME/.coor/config.toml" ;;
+  "admin cloudflare") private "$HOME/.coor/cloudflare.json" ;;
+  "install --account") (umask 077; echo 'admin_secret = "SECRET-admin"' >"$HOME/.coor/credentials-admin") ;;
   "token issue")
     out=$(value --out "$@") home=$(value --home "$@")
     [ -s "$home/credentials" ] || { echo "coor: no admin login in $home" >&2; exit 2; }
@@ -15,14 +21,17 @@ case "$1 ${2:-}" in
     (umask 077; echo "token = \"SECRET-$3\"" >"$out") ;;
   "agent new")
     folder=$HOME/agents/$3
-    if [[ " $* " == *" --check "* ]]; then [ -s "$folder/coor/credentials" ] && [ -d "$folder/project/.git" ]; exit; fi
-    file=$(value --token-file "$@")
+    if [[ " $* " == *" --check "* ]]; then [ -s "$folder/coor/credentials" ]; exit; fi
+    file=$(value --token-file "$@") work=$(value --workdir "$@")
     [ -z "$file" ] || private "$file"
-    mkdir -p "$folder" && mkdir -m 700 "$folder/coor"
-    if [ -n "$file" ]; then cp "$file" "$folder/coor/credentials"; else (umask 077; echo signed-in >"$folder/coor/credentials"); fi
-    git init -q "$folder/project"
-    printf '#!/bin/sh\ncd %s/project && exec %s\n' "$folder" "$(value --tool "$@")" >"$folder/start.sh"
+    [ -z "$work" ] || [ -d "$work" ] || { echo "coor: --workdir $work is not a folder" >&2; exit 2; }
+    mkdir -p "$folder" && mkdir -p -m 700 "$folder/coor"
+    if [ -n "$file" ]; then cp "$file" "$folder/coor/credentials"
+    elif [ ! -s "$folder/coor/credentials" ]; then (umask 077; echo signed-in >"$folder/coor/credentials"); fi
+    [ -n "$work" ] || { work=$folder/project; git init -q "$work"; }
+    printf '#!/bin/sh\ncd %s && exec %s\n' "$work" "$(value --tool "$@")" >"$folder/start.sh"
     chmod 700 "$folder/start.sh" ;;
+  "doctor ") [ -s "$HOME/.coor/config.toml" ] ;;
   "doctor --home") private "$3/credentials" ;;
   "wrap --home") while [ "$1" != -- ]; do shift; done; shift; "$@" ;;
   *) echo "coor stand-in: what is $*?" >&2; exit 2 ;;

@@ -13,9 +13,11 @@ case ${words[0]} in
     [ -f "$HOME/.config/systemd/user/$name" ] || [ -f "$HOME/.config/systemd/user/$name.service" ] || exit 1
     : >"$D/$name"
     if [ "$name" = sccache ]; then
-      python3 -c 'import socket,sys,time
+      python3 -c 'import signal,socket,sys
+signal.signal(signal.SIGHUP, signal.SIG_IGN)
 s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(64); time.sleep(600)' "$SCCACHE_SERVER_PORT" >/dev/null 2>&1 &
+s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(64); s.settimeout(600)
+while True: s.accept()[0].close()' "$SCCACHE_SERVER_PORT" >/dev/null 2>&1 &
       echo $! >"$HOME/listener"
     fi ;;
   disable)

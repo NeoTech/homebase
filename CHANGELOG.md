@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.0
+
+homebase is a program now, not a set of scripts.
+
+- `homebase` without arguments asks, shows the full list of changes, and asks once before it does
+  them. It goes on where it stopped, and takes you through the logins.
+- `setup`, `worker add|change|remove|list`, `profile set|list`, `login`, `remove`, and
+  `check --json`. The names of 0.1 work as before: `workers`, `doctor`, `uninstall`, `--check`.
+- Profiles for agents: Claude Code with a login, Claude Code with your own model server, Codex, and a
+  coordinator. They need roost 0.2.0 or later.
+- One base repository for the machine. A worker can have its own, or none.
+- `--edit-mine` adds lines to settings that are yours, and keeps a dated copy.
+- `check` now shows programs, services and workers together, and says `missing`, `old` or `wrong` in
+  place of `FIX`.
+- `./homebase` in a clone builds the program and starts it.
+- What the scripts of 0.1 set up is recognised and stays as it is.
+
 ## 0.1.0
 
 The first version.

@@ -7,4 +7,7 @@ COOR_TAG=v0.1.20
 BUILDQ_URL=https://github.com/NeoTech/buildq
 BUILDQ_COMMIT=cf104761b962defb32e3fe1e0eec47ba8fe6f870
 ROOST_URL=https://github.com/NeoTech/roost
-ROOST_COMMIT=ef5c9e16e97fcfedda7d67d9f21bc461f3d0f081
+ROOST_COMMIT=d0402d0cfe7d641930664732fd6bfe7168e8116d
+# The lowest version of roost that knows profiles, `roost setup` and `roost run`. homebase writes
+# its settings for this one.
+ROOST_MIN=0.2.0

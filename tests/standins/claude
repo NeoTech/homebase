@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Stand-in for an agent: it shows a prompt and reads lines.
-echo "start $PWD TMPDIR=$TMPDIR $*" >>"$HOME/agent-starts"
+# Stand-in for an agent: it has a login and a conversation from now on, shows a prompt and reads
+# lines.
+echo "start $PWD TMPDIR=${TMPDIR:-} $*" >>"$HOME/agent-starts"
+mkdir -p "$HOME/.claude/projects/$(printf %s "$PWD" | sed 's/[^a-zA-Z0-9]/-/g')"
+[ -e "$HOME/.claude/.credentials.json" ] || (umask 077; echo '{}' >"$HOME/.claude/.credentials.json")
 echo "? for shortcuts"
 while read -r line; do
   if [ "$line" = /exit ]; then echo "Resume this session with:"; exit; fi

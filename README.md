@@ -2,105 +2,139 @@
 
 Makes one Linux server ready for several coding agents.
 
-You have a server and want three, five or ten coding agents (Claude Code, Codex or others) to
-work on it side by side. Then you need more than the agents: they must hear of each other, not
-build all at once, not compile the same thing again and again, and come back after a crash.
-homebase sets up four tools for that:
+You have a server and want three, five or ten coding agents (Claude Code or Codex) to work on it
+side by side. Then you need more than the agents: they must hear of each other, not build all at
+once, not compile the same thing again and again, and come back after a crash. homebase sets up
+four tools for that, and one folder and one login for each agent:
 
-| Tool | What it does |
-|---|---|
-| [coor](https://github.com/NeoTech/agent-swarm) | messages, claims and queues between agents, over a broker in your own Cloudflare account |
-| [sccache](https://github.com/mozilla/sccache) | keeps compiled Rust code, for all agents together |
-| [buildq](https://github.com/NeoTech/buildq) | one queue and one pool of threads for all builds |
-| [roost](https://github.com/NeoTech/roost) | brings agent sessions back after a crash or a reboot |
+| Tool | What it does | Version that homebase puts in |
+|---|---|---|
+| [coor](https://github.com/NeoTech/agent-swarm) | messages, claims and queues between agents, over a broker in your own Cloudflare account | release `v0.1.25`, commit `cca4770` |
+| [sccache](https://github.com/mozilla/sccache) | keeps compiled Rust code, for all agents together | that of your system |
+| [buildq](https://github.com/NeoTech/buildq) | one queue and one pool of threads for all builds | commit `01bf030` |
+| [roost](https://github.com/NeoTech/roost) | brings agent sessions back after a crash or a reboot | 0.2.0, commit `d0402d0` |
 
-You can leave out each of them. homebase holds only settings, scripts and instructions. It has
-no copy of the tools, and it needs no root.
+The full commits are in the file [versions](versions). You can leave out each of the tools. homebase
+has no copy of them, and it never runs a step that needs root: it shows you the command.
 
-## Quick start
+## Install
 
-You need a Linux with systemd, a normal user account for the agents, and Rust
-([rustup.rs](https://rustup.rs)). Log in with ssh as that user.
+You need a Linux with systemd, a normal user account for the agents (not root), and Rust 1.89 or
+later ([rustup.rs](https://rustup.rs)). Log in with ssh as that user, not with `su`.
+
+    sudo apt install git curl tmux sccache build-essential
+    cargo install --locked --git https://github.com/NeoTech/homebase
+    homebase
+
+Or from a clone. The first start builds the program:
 
     git clone https://github.com/NeoTech/homebase
     cd homebase
-    ./homebase check                       what is missing? It names the commands
-    ./homebase install --check             what would change? It changes nothing
-    ./homebase install
+    ./homebase
 
-**Connect to a broker.** If your team has one:
+`homebase` without arguments asks you one thing after the other. Nothing changes before you say yes
+to the full list of changes. You can stop with `q` at each question and start it again later: it
+goes on with what is left. **[The first run, step by step](docs/first-run.md)** shows each question.
 
-    coor join OWNER/REPOSITORY --interactive
+## With commands
 
-If not, make one first: [docs/broker.md](docs/broker.md). It takes about 15 steps, one time.
+Each step of the guide is also a command, for scripts and for agents:
 
-**Make the agents.** Each gets a folder in `~/agents`, a clone of the repository, and a login
-of its own on the broker:
-
-    ./homebase workers anna ben
-
-**Start each agent once by hand.** Log in, answer its first questions, and end it:
-
-    ~/agents/anna/start.sh
-
-**Let roost look after them:**
-
-    ./homebase install roost
-    ./homebase doctor
-    tmux attach -t main
-
-In tmux, `Ctrl-b w` shows the agents and `Ctrl-b d` leaves them alone again.
-
-If `install` says that a step needs root, do it: without linger, nothing starts after a reboot.
-Then try a reboot: [docs/reboot-test.md](docs/reboot-test.md).
-
-## Only a part
-
-    ./homebase install roost               only the session keeper
-    ./homebase install sccache buildq      only for builds
-
-## Commands
-
-`./homebase --help` shows all of them.
+    homebase check                              what is there, what is missing
+    homebase setup --repo OWNER/NAME --workers anna,ben --profile claude --dry-run
+    homebase setup --repo OWNER/NAME --workers anna,ben --profile claude
 
 | Command | What it does |
 |---|---|
-| `check` | what the machine has and what is missing |
+| `check [--json]` | programs, services and workers, one line each |
+| `doctor [--json]` | the same without the programs that an install needs |
+| `setup` | tools and workers in one go |
 | `install [TOOL...]` | puts in what is missing |
-| `workers [NAME...]` | makes agents |
-| `doctor` | one line for each part: `ok`, `note`, or `FIX` with what to do |
-| `update [TOOL...]`, `update --back TOOL` | the versions of the file [versions](versions), or the one before |
-| `uninstall [TOOL...]` | takes it out again |
+| `worker add`, `change`, `remove`, `list` | the agents: [docs/agents.md](docs/agents.md) |
+| `profile set`, `list` | kinds of agents: a login, a model server of your own, Codex |
+| `login [NAME...]` | the steps that only a person can do, one by one |
+| `update [TOOL...]`, `update --back TOOL` | the versions that this homebase knows, or the one before |
+| `remove [TOOL...]` | takes out what homebase put in, and nothing else |
 
-- **Run it again** when you like. Each step looks first and does only what is missing.
-- **`--check`** goes with `install`, `workers`, `update` and `uninstall`. It changes nothing.
-- **Your files stay.** homebase never writes over a file that is yours or that you changed. It
-  shows you the lines to add. `uninstall` removes only files that homebase wrote and that nobody
-  changed since.
-- The exit code is 0 when all is done, 1 when something is left to do, 2 for a wrong command.
+`homebase --help` shows all options. The most useful ones:
 
-To update: `git pull` in this folder, then `./homebase update --check` and `./homebase update`.
-If you have your own broker, update that one first ([how](docs/broker.md#update)).
+- `--dry-run` only says what would change. It works with each command that changes something.
+- `--yes` does not ask before the changes. Without a terminal, homebase never asks.
+- `--edit-mine` adds lines also to settings that are yours, and keeps a dated copy next to them.
+
+The exit code is 0 when all is done, 1 when something is left to do, 2 for a wrong command.
+
+Only a part of the tools:
+
+    homebase install roost                      only the session keeper
+    homebase install sccache buildq             only for builds
+
+## What it never does
+
+- **It never writes over a file that is yours** or that you changed. It shows you the lines to add.
+- **It never shows a secret.** A key is typed hidden or read from a file, and goes only into a
+  private file (mode 0600). There is no option that takes one.
+- **It never ends a session or a build that runs.** While a build runs, it does not update buildq.
+- **It never deletes** a work folder, a login or a conversation, also not with `remove`.
 
 ## What it writes
 
 | Path | What |
 |---|---|
 | `~/.local/bin/` | `coor`, `buildq`, `roost` |
-| `~/.config/sccache/config`, `~/.config/buildq/config`, `~/.config/roost/config.toml` | settings; yours from then on |
-| `~/.config/systemd/user/` | the sccache server and the timer of roost |
-| `~/.cargo/config.toml` | cargo uses sccache; only if you have no such file |
-| `~/agents/NAME/` | the agents |
-| `~/.local/state/homebase/` | the list of what it wrote, and the programs before an update |
+| `~/.config/sccache/config`, `~/.config/buildq/config` | settings; yours from then on |
+| `~/.config/roost/config.toml` | the workers and their profiles |
+| `~/.config/roost/PROFILE.env` | address and key of a model server, private |
+| `~/.config/systemd/user/` | the sccache server, and the timer of roost |
+| `~/.cargo/config.toml` | cargo uses sccache |
+| `~/agents/NAME/` | one folder for each agent |
+| `~/.local/state/homebase/` | the list of what it wrote, the versions, the programs before an update |
+
+## Update
+
+    cargo install --locked --git https://github.com/NeoTech/homebase
+    homebase update --dry-run
+    homebase update
+
+A homebase knows one version of each tool, so homebase itself comes first. In a clone, use
+`git pull` in place of the first line. If you have your own broker, read
+[how to update it](docs/broker.md#update). `homebase update --back TOOL` brings back the version
+before. More in [Update and undo](docs/removal.md).
+
+## Other systems
+
+| | Linux with systemd | macOS | Windows |
+|---|---|---|---|
+| homebase | all of it | `check`, `install` of coor and buildq, the cargo setting for sccache | no |
+| Sessions come back by themselves | yes | no: roost runs on Linux only | no |
+
+What to do there: [macOS and Windows](docs/systems.md).
+
+## What was not tested
+
+The automatic tests use stand-ins for coor, the agents and Cloudflare. One of them runs the real
+systemd, sccache, buildq and roost in a container, with a restart of the container as a reboot.
+Nobody has tried these with homebase yet:
+
+- a new broker on a real Cloudflare account, and the sign-in with GitHub at a real broker
+- the first start of the real Claude Code and the real Codex
+- a real model server
+- a Linux other than Debian and Ubuntu; the hints name `apt`
+- workers on macOS
+
+If one of them does not work for you, please [open an issue](https://github.com/NeoTech/homebase/issues).
 
 ## More
 
+- [The first run, step by step](docs/first-run.md)
 - [Your own broker on Cloudflare](docs/broker.md)
-- [Agents, tokens and roles](docs/agents.md)
+- [Agents, profiles and tokens](docs/agents.md)
+- [Services, timers and linger](docs/services.md)
 - [Limits for small and big machines](docs/limits.md)
 - [Reboot test](docs/reboot-test.md)
+- [Update and undo](docs/removal.md)
+- [macOS and Windows](docs/systems.md)
 - [What goes wrong, and what to do](docs/troubleshooting.md)
-- [Take it out again](docs/removal.md)
 - [Why it works as it does](DESIGN.md)
 
 ## Licence

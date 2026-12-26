@@ -2,12 +2,19 @@
 
 Agents talk to each other over a broker. It is a small program (a Worker) in your own Cloudflare
 account. You need one for the whole team, not one for each server. If your team has one, you only
-need `coor join OWNER/REPOSITORY --interactive`.
+need `homebase login`, and there the first answer.
 
-`coor` does the work; this page gives the order. If something here does not fit your version, the
+If you make a new one, `homebase login` (the second answer) goes with you through steps 1 to 4 below
+and step 6. This page has the same steps with their reasons, and what comes after them.
+
+**Not tested:** nobody has done these steps with homebase on a real Cloudflare account yet. The
+guide was tested with stand-ins. With coor `v0.1.25`, the lines with `--dry-run` were run, and they
+make no call to Cloudflare. coor itself says that its deploy was tested only against a copy of the
+Cloudflare API, and that a first deploy should go to a **test account**. If something here does not
+fit your version, the
 [install guide](https://github.com/NeoTech/agent-swarm/blob/main/docs/install.md) and the
 [admin guide](https://github.com/NeoTech/agent-swarm/blob/main/docs/admin-guide.md) of coor are
-right. They say that a first deploy should go to a test account.
+right.
 
 Four rules for secrets:
 
@@ -35,7 +42,7 @@ Four rules for secrets:
        mkdir -p ~/.coor && chmod 700 ~/.coor
        touch ~/.coor/cloudflare.json && chmod 600 ~/.coor/cloudflare.json
 
-   Open it in an editor and write:
+   Open it in an editor and write this, with your two values in place of the words in `< >`:
 
        [
          {
@@ -55,10 +62,13 @@ Four rules for secrets:
 
 ## 3. The broker
 
-Use the release that you have (`coor --version`), for example `v0.1.20`:
+Use the release that you have. `coor --version` shows it:
 
-    coor install --account broker --release v0.1.20 --dry-run
-    coor install --account broker --release v0.1.20
+    coor install --account broker --release v0.1.25 --dry-run
+    coor install --account broker --release v0.1.25
+
+This works only after step 2; before it, coor says `no deploy credential`. If `gh` is on the machine,
+log in with it first (`gh auth login`): coor uses it to check who built the release.
 
 It prints the address of the broker, `https://coor-broker.<your name>.workers.dev`. See if it
 answers:
@@ -67,29 +77,31 @@ answers:
 
 ## 4. The admin login
 
-`coor install` wrote the admin secret to `~/.coor/credentials-admin`. Give it a folder of its own:
+`coor install` wrote the admin secret to `~/.coor/credentials-admin`. It gets a folder of its own, so
+that no agent and no daily command uses it. homebase asks for the address and the repository, and
+does this. By hand it is:
 
     mkdir -m 700 ~/.coor/broker-admin
     install -m 600 ~/.coor/credentials-admin ~/.coor/broker-admin/credentials
 
-Write `~/.coor/broker-admin/config.toml`. The channel is your repository:
+and a file `~/.coor/broker-admin/config.toml`. The channel is your repository:
 
     worker_url = "https://coor-broker.<your name>.workers.dev"
     channel = "OWNER/REPOSITORY"
 
-Put the same two lines into `~/.coor/config.toml`. `homebase workers` finds the broker there.
+The same two lines go into `~/.coor/config.toml`. The agents find the broker there.
 
-Keep a safe copy of `credentials-admin`. Without it you can update the broker only with a new
-secret, and the old one stops.
+**Keep a safe copy of `credentials-admin`**, for example in a password manager. Without it you can
+update the broker only with a new secret, and the old one stops.
 
-This is enough to make agents with tokens from the admin login:
+This is enough to make agents. The guide finds the admin login by itself. With commands:
 
-    ./homebase workers --admin-home ~/.coor/broker-admin anna ben
+    homebase worker add anna ben --profile claude --admin-home ~/.coor/broker-admin
 
 ## 5. GitHub sign-in
 
 With it, people who may push to the repository get their tokens themselves. You need it for
-`coor join`, and for `homebase workers` without `--admin-home`.
+`coor join`, and for workers without the admin login. homebase does not do this step for you.
 
 1. In GitHub, open **Settings** > **Developer settings** > **OAuth Apps** > **New OAuth App**.
 2. Give it a name. **Homepage URL** and **Authorization callback URL** are both the address of the
@@ -100,17 +112,24 @@ With it, people who may push to the repository get their tokens themselves. You 
 
        coor admin login setup --account broker
 
-5. Switch it on for the repository:
+5. Switch it on for the repository, and see if it is on:
 
        coor admin login on OWNER/REPOSITORY --home ~/.coor/broker-admin
+       coor admin login status OWNER/REPOSITORY --home ~/.coor/broker-admin
 
 6. So that `coor join` finds the broker, add a file `.coor.toml` to the default branch of the
    repository:
 
        worker_url = "https://coor-broker.<your name>.workers.dev"
 
-For a private repository, `coor join` does not work. Use
-`coor login --channel OWNER/REPOSITORY --private-repo --worker-url <address>`.
+### Private repositories
+
+`coor join` works only for a public repository. For a private one, a person connects with
+
+    coor login --channel OWNER/REPOSITORY --private-repo --worker-url <address of the broker>
+
+GitHub then asks for access to all your private repositories; coor needs that to see your rights.
+For the workers, use tokens from the admin login: `--admin-home`, or a yes to that question.
 
 ## 6. Tidy up
 
@@ -121,16 +140,17 @@ tokens of the agents each live 90 days if you say nothing else.
 
 ## Update
 
-The broker first, then the servers:
+The broker first, then the servers. On the machine with the admin login:
 
-    git pull                                  in the folder of homebase
-    ./homebase update coor
+    cargo install --locked --git https://github.com/NeoTech/homebase
+    homebase update coor
+    coor --version
     coor install --account broker --release vX.Y.Z
-    ./homebase doctor
+    homebase check
 
-`coor` and the broker must have the same version for the deploy, so on the admin machine the
-program comes first. On all other servers, update after the broker. If the new broker is bad:
-`coor install --account broker --rollback`.
+`vX.Y.Z` is what `coor --version` says: `coor` and the broker must have the same version for the
+deploy, so on this machine the program comes first. On all other servers, run `homebase update coor`
+after the broker. If the new broker is bad: `coor install --account broker --rollback`.
 
 ## Is the free plan enough?
 

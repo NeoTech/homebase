@@ -8,16 +8,55 @@ on:
 permissions:
   contents: read
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
-  scripts:
+  test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: shellcheck -x homebase tests/*.sh tests/standins/*
-      - run: tests/standin.sh
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: shellcheck -x homebase tests/*.sh tests/standins/buildq tests/standins/c* tests/standins/loginctl tests/standins/s*
+
+  # The oldest Rust that Cargo.toml promises.
+  oldest-rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.89 --profile minimal
+      - run: cargo +1.89 build --locked
+
+  # Only a part works there yet; it must at least build and look.
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo test --locked --bin homebase
+      - run: cargo run --locked -- check --json || [ $? = 1 ]
+      - name: Put buildq in, use it, take it out
+        run: |
+          homebase=$PWD/target/debug/homebase
+          export CARGO_HOME=$HOME/.cargo RUSTUP_HOME=$HOME/.rustup HOME=$RUNNER_TEMP/home
+          mkdir "$HOME"
+          "$homebase" install buildq
+          "$homebase" install buildq | grep "Nothing changed."
+          "$HOME/.local/bin/buildq" --status
+          "$HOME/.local/bin/buildq" cargo --version
+          "$homebase" remove buildq
+          test ! -e "$HOME/.local/bin/buildq"
 
   # Real systemd, sccache, buildq and roost; the last two are built from the file `versions`.
   container:

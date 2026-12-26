@@ -1,7 +1,0 @@
-
-[[session]]
-name = "@NAME@"
-dir = "@DIR@"
-command = "@TOOL@"
-home = "@HOME@/agents/@NAME@/coor"
-env = { TMPDIR = "@HOME@/agents/@NAME@/tmp" }

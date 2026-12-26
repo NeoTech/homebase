@@ -23,6 +23,9 @@ docker run -d --name "$NAME" --security-opt writable-cgroups=true --cgroupns pri
   -v "$PWD:/homebase:ro" ${more[@]+"${more[@]}"} "$IMAGE" >/dev/null ||
   { echo "The container does not start. Does this Docker know the option writable-cgroups?" >&2; exit 1; }
 
+# As the start script does it, but not into the clone, which is read-only here.
+docker exec "$NAME" sh -c 'CARGO_TARGET_DIR=/var/tmp/target sh /homebase/homebase --version &&
+  install -m 755 /var/tmp/target/release/homebase /usr/local/bin/homebase' || exit 1
 root() { docker exec "$NAME" "$@"; }
 wait_for() { local i; for ((i = 0; i < 60; i++)); do ! "$@" >/dev/null 2>&1 || return 0; sleep 1; done; echo "timeout: $*" >&2; return 1; }
 failed=0

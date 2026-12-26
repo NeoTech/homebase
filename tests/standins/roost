@@ -1,8 +1,78 @@
-#!/usr/bin/env bash
-# Stand-in for roost.
-U=$HOME/.config/systemd/user
-case $1 in
-  doctor) [ -f "$HOME/.config/roost/config.toml" ] ;;
-  install) echo "# roost" >"$U/roost.timer"; systemctl --user enable --now roost.timer ;;
-  uninstall) systemctl --user disable --now roost.timer; rm "$U/roost.timer" ;;
-esac
+#!/usr/bin/env python3
+"""Stand-in for roost 0.2.0: the commands that homebase uses."""
+import os, pathlib, re, subprocess, sys, tomllib
+
+home = pathlib.Path(os.environ["HOME"])
+args = sys.argv[1:]
+with open(home / "calls", "a") as f:
+    f.write("roost " + " ".join(args) + "\n")
+file = home / ".config/roost/config.toml"
+while args and args[0] in ("--config", "--state"):
+    if args[0] == "--config":
+        file = pathlib.Path(args[1])
+    args = args[2:]
+
+
+def stop(text):
+    print("roost: " + text, file=sys.stderr)
+    sys.exit(1)
+
+
+def sessions():
+    try:
+        doc = tomllib.loads(file.read_text())
+    except (OSError, ValueError) as e:
+        stop(f"{file}: {e}")
+    for s in doc.get("session", []):
+        whole, name, seen = dict(s), s.get("profile"), []
+        while name:
+            if name not in doc.get("profile", {}) or name in seen:
+                stop(f"{file}: line 1: profile {name}")
+            seen.append(name)
+            p = doc["profile"][name]
+            whole = {**p, **whole, "env": {**p.get("env", {}), **whole.get("env", {})}}
+            name = p.get("extends")
+        whole = {**{k: doc[k] for k in ("repo", "temp") if k in doc}, **whole}
+        if "command" not in whole or "dir" not in whole:
+            stop(f"{file}: line 1: {s['name']} has no command or dir")
+        for k, v in whole.items():
+            if isinstance(v, str):
+                v = v.replace("{name}", s["name"]).replace("{model}", whole.get("model", ""))
+                whole[k] = re.sub("^~", str(home), v)
+        yield whole
+
+
+def named():
+    for s in sessions():
+        if s["name"] == args[1]:
+            return s
+    stop(f"no session {args[1]}")
+
+
+units = home / ".config/systemd/user"
+if args == ["--version"]:
+    print("roost", os.environ.get("ROOST_IS", "0.2.0"))
+elif args == ["doctor"]:
+    all = list(sessions())
+    print(f"ok   settings: {file}")
+    bad = [s["name"] for s in all if not pathlib.Path(s["dir"]).is_dir()]
+    for n in bad:
+        print(f"BAD  {n}: no folder")
+    sys.exit(bool(bad) or not all)
+elif args[0] == "setup":
+    s = named()
+    if subprocess.run(["git", "clone", "-q", s["repo"], s["dir"]]).returncode:
+        stop("git clone failed")
+elif args[0] == "run":
+    s = named()
+    env = {**os.environ, **s["env"], "TMPDIR": s.get("temp", "")}
+    sys.exit(subprocess.run(s["command"].split(), cwd=s["dir"], env=env).returncode)
+elif args == ["install"]:
+    units.mkdir(parents=True, exist_ok=True)
+    (units / "roost.timer").write_text("# roost\n")
+    subprocess.run(["systemctl", "--user", "enable", "--now", "roost.timer"], check=True)
+elif args == ["uninstall"]:
+    subprocess.run(["systemctl", "--user", "disable", "--now", "roost.timer"], check=True)
+    (units / "roost.timer").unlink()
+else:
+    stop(f"what is {args}?")

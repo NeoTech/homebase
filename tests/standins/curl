@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Stand-in for curl: the list of models from the file ~/models, or no answer.
+echo "curl $*" >>"$HOME/calls"
+[ -f "$HOME/models" ] || exit 7
+printf '%s\n200' "$(cat "$HOME/models")"

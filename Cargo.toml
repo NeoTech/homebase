@@ -1,0 +1,37 @@
+[package]
+name = "homebase"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.89"
+description = "Sets up one server for several coding agents, with questions or with flags"
+license = "Apache-2.0"
+repository = "https://github.com/NeoTech/homebase"
+readme = "README.md"
+keywords = ["agents", "setup", "server", "sccache"]
+categories = ["command-line-utilities"]
+exclude = ["/tests/Dockerfile"]
+
+[dependencies]
+# The terminal (hidden input, its width), signals, free disk.
+libc = "0.2.169"
+# The sha256 of the files that homebase wrote, as version 0.1 noted them.
+sha2 = "0.11"
+# Changes one session in the settings of roost and leaves the rest of the file as it is.
+toml_edit = "0.25"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+indexing_slicing = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

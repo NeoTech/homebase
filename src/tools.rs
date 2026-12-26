@@ -359,6 +359,15 @@ pub fn buildq_settings(c: &Ctx) -> PathBuf {
     base.map_or_else(|| c.home.join(".config"), PathBuf::from).join("buildq/config")
 }
 
+/// The brake for a hot drive, with the defaults of buildq. Only Linux tells the temperature.
+fn heat_marks(system: &str) -> &'static str {
+    if system != "Linux" {
+        return "";
+    }
+    "\n# Brake for a hot drive, in degrees Celsius: on at the high value, off below the low one.\n\
+     # No brake: disk_temp_high = off\ndisk_temp_high = 75\ndisk_temp_low = 68\n"
+}
+
 fn install_buildq(c: &mut Ctx, limits: &Limits) -> Res {
     runs_here(c, "buildq")?;
     install_program(c, "buildq")?;
@@ -378,6 +387,7 @@ fn install_buildq(c: &mut Ctx, limits: &Limits) -> Res {
             ("DISK", &m.disk.to_string()),
             ("THREADS", &threads.to_string()),
             ("RUNS", &builds.to_string()),
+            ("HEAT", heat_marks(c.sys.name())),
         ],
     );
     c.put("buildq", &file, Mode::Keep, &text).map(|_| ())
@@ -618,6 +628,12 @@ mod tests {
         assert!(TOOLS.iter().all(|t| fits("Linux", t)));
         let mac: Vec<_> = TOOLS.into_iter().filter(|t| fits("macOS", t)).collect();
         assert_eq!(mac, ["coor", "sccache", "buildq"]);
+    }
+
+    #[test]
+    fn heat_marks_only_on_linux() {
+        assert!(heat_marks("Linux").ends_with("\ndisk_temp_high = 75\ndisk_temp_low = 68\n"));
+        assert_eq!(heat_marks("macOS"), "");
     }
 
     #[test]

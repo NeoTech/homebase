@@ -15,6 +15,8 @@ homebase is a program now, not a set of scripts.
 - `check` now shows programs, services and workers together, and says `missing`, `old` or `wrong` in
   place of `FIX`.
 - buildq also on macOS.
+- The first settings of buildq have the brake for a hot drive (`disk_temp_high`, `disk_temp_low`), on
+  Linux.
 - `./homebase` in a clone builds the program and starts it.
 - What the scripts of 0.1 set up is recognised and stays as it is.
 

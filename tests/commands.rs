@@ -401,6 +401,7 @@ fn set_up_with_flags() {
     }
     has(&l.read(".config/buildq/config"), "threads = 2\n");
     has(&l.read(".config/buildq/config"), "max_runs = 1\n");
+    has(&l.read(".config/buildq/config"), "\ndisk_temp_high = 75\ndisk_temp_low = 68\n");
     assert!(!l.has(".standin-systemd/roost.timer"));
     l.write(".claude/.credentials.json", "{}");
     l.expect(0, &args);

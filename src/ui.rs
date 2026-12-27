@@ -1,9 +1,8 @@
 //! Questions in the terminal: plain lines, numbers and Enter. No full screen, so it works over
 //! ssh, in tmux, on a phone and without colours. `b` goes back, `q` stops.
 
-use std::os::fd::AsRawFd;
-
-use crate::util::{print, say, stopped, Res, Stop};
+use crate::os::{self, Hidden};
+use crate::util::{print, say, Res, Stop};
 
 /// The answer to one question.
 pub enum Reply<T> {
@@ -18,15 +17,7 @@ pub fn is_terminal() -> bool {
 
 /// Columns and rows, in limits that make sense.
 fn size() -> (usize, usize) {
-    // SAFETY: the call fills the struct or fails.
-    let (w, h) = unsafe {
-        let mut s: libc::winsize = std::mem::zeroed();
-        if libc::ioctl(1, libc::TIOCGWINSZ, &raw mut s) != 0 {
-            (0, 0)
-        } else {
-            (usize::from(s.ws_col), usize::from(s.ws_row))
-        }
-    };
+    let (w, h) = os::size();
     (if w == 0 { 80 } else { w.clamp(24, 100) }, if h == 0 { 24 } else { h.max(8) })
 }
 
@@ -120,20 +111,7 @@ pub fn pages(lines: &[(String, String)]) -> Res {
 
 /// Reads one line, without its end. A closed input and Ctrl-C stop the program.
 fn line() -> Res<String> {
-    let mut all = Vec::new();
-    loop {
-        let mut b = [0u8; 1];
-        // SAFETY: one byte into a buffer of one byte. `read` comes back when a signal comes.
-        let n = unsafe { libc::read(0, b.as_mut_ptr().cast(), 1) };
-        match (n, b) {
-            _ if stopped() => return Err(Stop::Quit),
-            (1, [b'\n']) => break,
-            (1, [c]) => all.push(c),
-            (n, _) if n < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted => {}
-            _ => return Err(Stop::Quit),
-        }
-    }
-    Ok(clean(&String::from_utf8_lossy(&all)))
+    os::read_line().map(|l| clean(&l)).ok_or(Stop::Quit)
 }
 
 /// Without arrow keys and other control characters, which a plain line has as text.
@@ -205,34 +183,6 @@ pub fn yes_no(question: &str, default: bool) -> Res<Reply<bool>> {
         "n" | "no" => Ok(false),
         _ => Err("Type yes or no.".into()),
     })
-}
-
-/// The terminal shows what is typed again when this ends, also after Ctrl-C.
-struct Hidden(libc::termios);
-
-impl Hidden {
-    fn begin() -> Option<Hidden> {
-        // SAFETY: plain calls on the open file 0; the struct is filled before it is used.
-        unsafe {
-            let mut t: libc::termios = std::mem::zeroed();
-            let fd = std::io::stdin().as_raw_fd();
-            if libc::tcgetattr(fd, &raw mut t) != 0 {
-                return None;
-            }
-            let old = t;
-            t.c_lflag &= !(libc::ECHO | libc::ECHOE | libc::ECHOK);
-            t.c_lflag |= libc::ECHONL;
-            // TCSAFLUSH also drops what was typed before the question.
-            (libc::tcsetattr(fd, libc::TCSAFLUSH, &raw const t) == 0).then_some(Hidden(old))
-        }
-    }
-}
-
-impl Drop for Hidden {
-    fn drop(&mut self) {
-        // SAFETY: gives back the settings that `begin` read.
-        unsafe { libc::tcsetattr(0, libc::TCSAFLUSH, &raw const self.0) };
-    }
 }
 
 /// A secret: what is typed does not show. Without that, homebase does not ask.

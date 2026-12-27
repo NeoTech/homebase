@@ -498,7 +498,7 @@ pub fn need_new(c: &mut Ctx) -> Res {
     if roost_is_new(c) {
         return Ok(());
     }
-    let how = if c.mine(&c.bin.join("roost")) {
+    let how = if c.mine(&c.program("roost")) {
         "homebase update roost".to_string()
     } else {
         format!("cargo install --locked --git {}", pinned("ROOST_URL"))

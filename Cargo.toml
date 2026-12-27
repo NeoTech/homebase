@@ -1,6 +1,6 @@
 [package]
 name = "homebase"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.89"
 description = "Sets up one server for several coding agents, with questions or with flags"
@@ -12,12 +12,24 @@ categories = ["command-line-utilities"]
 exclude = ["/tests/Dockerfile"]
 
 [dependencies]
-# The terminal (hidden input, its width), signals, free disk.
-libc = "0.2.169"
 # The sha256 of the files that homebase wrote, as version 0.1 noted them.
 sha2 = "0.11"
 # Changes one session in the settings of roost and leaves the rest of the file as it is.
 toml_edit = "0.25"
+
+# The terminal (hidden input, its width), signals, free disk.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.169"
+
+# The same for Windows. buildq uses this version too.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_IO",
+    "Win32_System_SystemInformation",
+] }
 
 [lints.clippy]
 unwrap_used = "deny"

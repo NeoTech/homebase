@@ -289,8 +289,7 @@ pub fn lacks(c: &Ctx, s: &Session) -> Vec<Lack> {
         all.push(Lack::Broker);
     }
     if let Some(f) = &s.env_file {
-        use std::os::unix::fs::PermissionsExt;
-        if !f.metadata().is_ok_and(|m| m.permissions().mode() & 0o077 == 0) {
+        if !f.metadata().is_ok_and(|m| crate::os::private(&m)) {
             all.push(Lack::Key(f.clone()));
         }
     } else if let Some(p) = program_login(c, &s.program).filter(|_| !s.other) {

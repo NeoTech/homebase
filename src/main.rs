@@ -6,6 +6,7 @@ mod ctx;
 mod guide;
 mod job;
 mod models;
+mod os;
 mod person;
 mod roost;
 mod sys;
@@ -210,7 +211,7 @@ fn go(c: &mut Ctx, how: &How, what: &dyn Fn(&mut Ctx) -> Res) -> Res {
 }
 
 fn main() -> ExitCode {
-    util::catch_signals();
+    os::catch_signals();
     let result = real_main();
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -240,13 +241,15 @@ fn real_main() -> Res {
         say(&format!("homebase {}", env!("CARGO_PKG_VERSION")));
         return Ok(());
     }
-    // SAFETY: a plain call without arguments.
-    if unsafe { libc::getuid() } == 0 {
+    if os::is_root() {
         return usage("do not run homebase as root. Use the account in which the agents run");
     }
     let mut c = Ctx::new(sys::this())?;
     c.edit_yours = a.flag("edit-mine")?;
     let how = How { yes: a.flag("yes")? };
+    if cfg!(windows) {
+        works_on_windows(&a.words)?;
+    }
     if a.words.is_empty() {
         a.end()?;
         if !ui::is_terminal() {
@@ -344,6 +347,20 @@ fn real_main() -> Res {
             Ok(())
         }
         _ => usage(format!("there is no command '{command}'. See: homebase --help")),
+    }
+}
+
+/// The other commands write logins, or settings for services and sessions, and nothing of that is
+/// ready for Windows.
+fn works_on_windows(words: &[String]) -> Res {
+    const GOOD: [&str; 7] = ["check", "doctor", "install", "update", "remove", "uninstall", "help"];
+    match words.first() {
+        Some(w) if GOOD.contains(&w.as_str()) => Ok(()),
+        Some(w) if w == "setup" || w == "login" || w.starts_with("worker") || w == "profile" => usage(format!(
+            "'{w}' does not work on Windows yet. Here homebase has check, install, update and remove, for coor, sccache and buildq"
+        )),
+        Some(_) => Ok(()), // `real_main` says that there is no such command
+        None => usage("on Windows, name a command: homebase check, or homebase install coor sccache buildq"),
     }
 }
 

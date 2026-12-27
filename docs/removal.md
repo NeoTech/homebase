@@ -58,7 +58,7 @@ These things stay, because they are your data or can be used by others:
 | the notes of roost and buildq | delete `~/.local/state/roost` and `~/.local/state/buildq` |
 | starting without a login | `loginctl disable-linger`, if nothing else of yours needs it |
 | packages such as tmux and sccache | with your package manager |
-| homebase itself | `cargo uninstall homebase` |
+| homebase itself | `cargo uninstall homebase`, or delete the file that you downloaded |
 
 End the tokens before you remove coor, or you have no program for it.
 

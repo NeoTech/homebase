@@ -70,7 +70,9 @@ jobs:
           MSYSTEM: UCRT64
           MSYS2_PATH_TYPE: inherit
           CHERE_INVOKING: "1"
-        run: /c/msys64/usr/bin/bash.exe -l "$PWD/tests/msys2.sh" "$PWD/release/$FILE" --on-github
+        # Not from the bash of Git: the environment is lost between the two.
+        shell: pwsh
+        run: C:\msys64\usr\bin\bash.exe -l tests/msys2.sh "release/$env:FILE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ matrix.name }}

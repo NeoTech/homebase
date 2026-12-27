@@ -2,7 +2,7 @@
 # Runs in a login shell of MSYS2 on a machine of GitHub: the real coor, sccache and buildq go in,
 # are used, and go out again. Do not run it on your own machine: it writes into your home folder.
 set -euo pipefail
-[ "${2:-}" = --on-github ] || { echo "only for GitHub Actions" >&2; exit 1; }
+[ "${GITHUB_ACTIONS:-}" = true ] || { echo "only for GitHub Actions" >&2; exit 1; }
 case "$(uname -s)" in MINGW* | MSYS*) ;; *) echo "this is not MSYS2" >&2; exit 1 ;; esac
 
 export PATH="$HOME/.local/bin:$PATH"

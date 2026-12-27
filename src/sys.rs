@@ -54,21 +54,7 @@ pub fn this() -> Box<dyn System> {
 
 pub fn measure(c: &Ctx) -> Machine {
     let cpus = std::thread::available_parallelism().map_or(1, |n| n.get() as u64);
-    Machine { cpus, memory: c.sys.memory(), disk: free_disk(&c.home) }
-}
-
-#[allow(clippy::unnecessary_cast)] // the types differ between systems
-fn free_disk(dir: &Path) -> u64 {
-    use std::os::unix::ffi::OsStrExt;
-    let Ok(path) = std::ffi::CString::new(dir.as_os_str().as_bytes()) else { return 0 };
-    // SAFETY: `s` is a plain C struct, and the path ends with a zero byte.
-    unsafe {
-        let mut s: libc::statvfs = std::mem::zeroed();
-        if libc::statvfs(path.as_ptr(), &raw mut s) != 0 {
-            return 0;
-        }
-        (s.f_bavail as u64).saturating_mul(s.f_frsize as u64) >> 30
-    }
+    Machine { cpus, memory: c.sys.memory(), disk: crate::os::free_disk(&c.home) }
 }
 
 struct Linux;
@@ -189,13 +175,17 @@ impl System for Linux {
     }
 }
 
-/// macOS until somebody writes its services (launchd): homebase looks, installs programs and
-/// makes agents, but it starts nothing.
+/// macOS and Windows until somebody writes their services: homebase looks and installs programs,
+/// but it starts nothing. On macOS it also makes agents.
 struct Other;
 
 impl System for Other {
     fn name(&self) -> &'static str {
-        "macOS"
+        if cfg!(windows) {
+            "Windows"
+        } else {
+            "macOS"
+        }
     }
 
     fn services(&self, _: &Ctx) -> Result<(), String> {
@@ -245,9 +235,7 @@ impl System for Other {
     }
 
     fn memory(&self) -> u64 {
-        // SAFETY: only two numbers of the system.
-        let (pages, size) = unsafe { (libc::sysconf(libc::_SC_PHYS_PAGES), libc::sysconf(libc::_SC_PAGESIZE)) };
-        (u64::try_from(pages).unwrap_or(0).saturating_mul(u64::try_from(size).unwrap_or(0)) + (1 << 29)) >> 30
+        (crate::os::memory() + (1 << 29)) >> 30
     }
 
     fn in_memory(&self, _: &Path) -> bool {
@@ -259,6 +247,16 @@ impl System for Other {
     }
 
     fn packages(&self, names: &str) -> String {
+        if cfg!(windows) {
+            // The names of git and curl have no prefix in MSYS2.
+            let one = |n: &str| match n {
+                "sccache" => "mingw-w64-ucrt-x86_64-sccache".to_string(),
+                "gh" => "mingw-w64-ucrt-x86_64-github-cli".to_string(),
+                n => n.to_string(),
+            };
+            let all: Vec<String> = names.split_whitespace().map(one).collect();
+            return format!("pacman -S {}", all.join(" "));
+        }
         format!("brew install {names}")
     }
 }

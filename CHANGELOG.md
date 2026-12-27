@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0
+
+Programs to download, and a first part for Windows.
+
+- Each release has homebase ready to run for Linux (x86-64, ARM), macOS (Intel, Apple Silicon) and
+  Windows (x86-64), with a list of sha256 sums. Installing homebase itself needs no Rust any more;
+  it still builds buildq and roost with Rust.
+- Windows, made for a shell of MSYS2: `check`, `install`, `update` and `remove` for coor, sccache and
+  buildq. Workers, logins, services and roost do not work there yet, and homebase says so.
+- On macOS and Windows, `check` does not ask for tmux any more: only roost needs it.
+
 ## 0.2.0
 
 homebase is a program now, not a set of scripts.

@@ -26,6 +26,17 @@ later ([rustup.rs](https://rustup.rs)). Log in with ssh as that user, not with `
     cargo install --locked --git https://github.com/NeoTech/homebase
     homebase
 
+Or download the finished program from the
+[releases](https://github.com/NeoTech/homebase/releases/latest). On a Linux with an x86-64 processor:
+
+    f=homebase-linux-x86_64
+    u=https://github.com/NeoTech/homebase/releases/latest/download
+    curl -fLO "$u/$f" -fLO "$u/SHA256SUMS"
+    sha256sum --ignore-missing -c SHA256SUMS && install -D "$f" ~/.local/bin/homebase
+
+The other files are `homebase-linux-arm64`, `homebase-macos-arm64`, `homebase-macos-x86_64` and
+`homebase-windows-x86_64.exe`. homebase still needs Rust to build buildq and roost.
+
 Or from a clone. The first start builds the program:
 
     git clone https://github.com/NeoTech/homebase
@@ -105,7 +116,7 @@ before. More in [Update and undo](docs/removal.md).
 
 | | Linux with systemd | macOS | Windows |
 |---|---|---|---|
-| homebase | all of it | `check`, `install` of coor and buildq, the cargo setting for sccache | no |
+| homebase | all of it | `check`, `install` of coor and buildq, the cargo setting for sccache | the same as on macOS, without workers; made for MSYS2 |
 | Sessions come back by themselves | yes | no: roost runs on Linux only | no |
 
 What to do there: [macOS and Windows](docs/systems.md).
@@ -121,6 +132,7 @@ Nobody has tried these with homebase yet:
 - a real model server
 - a Linux other than Debian and Ubuntu; the hints name `apt`
 - workers on macOS
+- Windows other than Windows Server 2025, and an update of a tool there while it runs
 
 If one of them does not work for you, please [open an issue](https://github.com/NeoTech/homebase/issues).
 

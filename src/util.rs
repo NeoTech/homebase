@@ -53,21 +53,10 @@ pub fn complain(text: &str) {
 
 static SIGNAL: AtomicBool = AtomicBool::new(false);
 
-extern "C" fn on_signal(_: libc::c_int) {
-    SIGNAL.store(true, Ordering::Relaxed);
-}
-
 /// Ctrl-C and a request to end only set a mark, so that the work folder and the terminal are
-/// put in order. Reading from the terminal ends then (no SA_RESTART).
-pub fn catch_signals() {
-    for s in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
-        // SAFETY: the handler only stores into an atomic; the struct is a plain C struct.
-        unsafe {
-            let mut a: libc::sigaction = std::mem::zeroed();
-            a.sa_sigaction = on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t;
-            libc::sigaction(s, &raw const a, std::ptr::null_mut());
-        }
-    }
+/// put in order. Reading from the terminal ends then.
+pub fn signal_came() {
+    SIGNAL.store(true, Ordering::Relaxed);
 }
 
 pub fn stopped() -> bool {
@@ -158,12 +147,17 @@ fn reader(pipe: Option<impl Read + Send + 'static>) -> std::sync::mpsc::Receiver
 
 /// The full path of a program on a search path.
 pub fn which(name: &str, path: &OsStr) -> Option<PathBuf> {
-    std::env::split_paths(path).map(|d| d.join(name)).find(|p| runs(p))
+    let file = program(name);
+    std::env::split_paths(path).map(|d| d.join(&file)).find(|p| runs(p))
+}
+
+/// The name of the file of a program on this system.
+pub fn program(name: &str) -> String {
+    format!("{name}{}", crate::os::EXE)
 }
 
 pub fn runs(p: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    p.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    p.metadata().is_ok_and(|m| crate::os::can_run(&m))
 }
 
 /// `20261231-235959`, for the names of copies (UTC).

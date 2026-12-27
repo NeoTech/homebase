@@ -1,14 +1,14 @@
 # macOS and Windows
 
-homebase is made for a Linux server with systemd. A part of it works on macOS. It does not run on
-Windows.
+homebase is made for a Linux server with systemd. A part of it works on macOS, and a
+smaller part on Windows.
 
 | | Linux | macOS | Windows |
 |---|---|---|---|
-| homebase itself | yes | a part, see below | no, it does not build there |
+| homebase itself | yes | a part, see below | a smaller part, see below |
 | coor | yes | yes | yes, without `coor agent new` |
 | buildq | yes | yes, [with differences](https://github.com/NeoTech/buildq#on-macos) | yes, [with differences](https://github.com/NeoTech/buildq#on-windows) |
-| sccache | as a service | without a service | not from homebase |
+| sccache | as a service | without a service | without a service |
 | roost | yes | no | no |
 
 ## macOS
@@ -33,9 +33,30 @@ in, runs a command and goes out again. coor and sccache were not tried there wit
 
 ## Windows
 
-homebase needs Unix. coor and buildq have versions for Windows; install them as their own pages say:
+homebase for Windows is made for a shell of [MSYS2](https://www.msys2.org). Open "MSYS2 UCRT64" and
+install Rust from [rustup.rs](https://rustup.rs) for Windows; it builds buildq. So that MSYS2 finds
+`cargo`, set `MSYS2_PATH_TYPE=inherit` for your user and open the shell again. Then:
 
-- [coor](https://github.com/NeoTech/agent-swarm#readme)
-- [buildq](https://github.com/NeoTech/buildq#on-windows)
+    pacman -S git curl mingw-w64-ucrt-x86_64-sccache
+    mkdir -p ~/.local/bin
+    curl -fL -o ~/.local/bin/homebase.exe https://github.com/NeoTech/homebase/releases/latest/download/homebase-windows-x86_64.exe
+    echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.profile && . ~/.profile
+    homebase check
+    homebase install coor sccache buildq
+
+- **What works:** `check`, `install`, `update` and `remove` for coor, sccache and buildq.
+- **What does not:** `setup`, `worker`, `profile` and `login`, the questions of `homebase` without a
+  command, services, and roost. homebase says so.
+- **Where things are:** the programs in `~/.local/bin` of MSYS2. The settings of cargo are in
+  `%USERPROFILE%\.cargo`, and those of buildq in `%APPDATA%\buildq`, because these programs look
+  there.
+- **coor** uses `~/.coor` of the shell that starts it. In MSYS2 that is another folder than in
+  PowerShell. Set `COOR_HOME` if you use both.
+- **A program that runs** cannot be replaced on Windows. Before `homebase update`, end coor and buildq.
+- Windows can warn about the downloaded program: it has no signature. Compare its sha256 with
+  `SHA256SUMS` of the release.
+
+What is tested automatically, on Windows Server 2025 in MSYS2: the three tools go in, run, and go out
+again.
 
 WSL 2 is a Linux. With systemd turned on in it, homebase could work there. Nobody has tried that.

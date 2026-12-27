@@ -1,0 +1,102 @@
+# A tag vX.Y.Z on main builds the programs, tries each one, and makes the release on GitHub.
+# In a pull request the same builds run, and nothing is published.
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # musl: one file that needs no library, so it runs on each Linux.
+          - { runner: ubuntu-24.04, target: x86_64-unknown-linux-musl, name: linux-x86_64 }
+          - { runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, name: linux-arm64 }
+          - { runner: macos-15-intel, target: x86_64-apple-darwin, name: macos-x86_64 }
+          - { runner: macos-15, target: aarch64-apple-darwin, name: macos-arm64 }
+          - { runner: windows-2025, target: x86_64-pc-windows-gnu, name: windows-x86_64, exe: .exe }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+      EXE: ${{ matrix.exe }}
+      FILE: homebase-${{ matrix.name }}${{ matrix.exe }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: The tag, the version and main belong together
+        if: github.event_name == 'push'
+        run: |
+          grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
+      - name: Rust with the linker for MSYS2
+        if: runner.os == 'Windows'
+        run: rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal && rustup default stable-x86_64-pc-windows-gnu
+      - name: Rust
+        if: runner.os != 'Windows'
+        run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add "$TARGET"
+      - run: cargo test --locked --release --target "$TARGET" --bin homebase
+      - run: cargo build --locked --release --target "$TARGET"
+      - name: Try the program that goes out
+        run: |
+          mkdir release
+          cp "target/$TARGET/release/homebase$EXE" "release/$FILE"
+          "release/$FILE" --version | tee /dev/stderr | grep -x "homebase $(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)"
+          "release/$FILE" check --json || [ $? = 1 ]
+      - name: It needs no library
+        if: runner.os == 'Linux'
+        run: file "release/$FILE" | tee /dev/stderr | grep -E 'static(ally|-pie) linked'
+      - name: Try it in a shell of MSYS2
+        if: runner.os == 'Windows'
+        env:
+          MSYSTEM: UCRT64
+          MSYS2_PATH_TYPE: inherit
+          CHERE_INVOKING: "1"
+        run: /c/msys64/usr/bin/bash.exe -l tests/msys2.sh "release/$FILE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ matrix.name }}
+          path: release/
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          path: release
+          merge-multiple: true
+      - name: Make the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          awk -v v="## ${TAG#v}" '$0 == v {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > notes.md
+          grep -q . notes.md
+          cd release
+          [ "$(ls | wc -l)" = 5 ]
+          sha256sum homebase-* | tee SHA256SUMS
+          gh release create "$TAG" --verify-tag --title "homebase ${TAG#v}" --notes-file ../notes.md ./*

@@ -5,12 +5,12 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use sha2::{Digest, Sha256};
 
+use crate::os;
 use crate::sys::System;
 use crate::util::{complain, fault, say, stamp, which, Res, Stop};
 
@@ -74,16 +74,16 @@ pub enum Mode {
 
 impl Ctx {
     pub fn new(sys: Box<dyn System>) -> Res<Ctx> {
-        let home = std::env::var_os("HOME").map(PathBuf::from).filter(|h| h.is_absolute() && h.is_dir());
+        let home = os::home().filter(|h| h.is_absolute() && h.is_dir());
         let Some(home) = home else { return fault("HOME is not a folder") };
         let bin = home.join(".local/bin");
         let given = std::env::var_os("PATH").unwrap_or_default();
         let on_path = std::env::split_paths(&given).any(|p| p == bin);
         let path = std::env::join_paths(std::iter::once(bin.clone()).chain(std::env::split_paths(&given)))
-            .map_err(|_| "the folder of HOME has a ':' in its name".to_string())?;
+            .map_err(|_| "the name of the folder of HOME has a ':' or a ';' in it, or a quote".to_string())?;
         Ok(Ctx {
             sys,
-            user: user_name(),
+            user: os::user_name().unwrap_or_default(),
             state: home.join(".local/state/homebase"),
             bin,
             home,
@@ -202,13 +202,18 @@ impl Ctx {
         c
     }
 
+    /// Where homebase puts this program.
+    pub fn program(&self, name: &str) -> PathBuf {
+        self.bin.join(crate::util::program(name))
+    }
+
     pub fn which(&self, name: &str) -> Option<PathBuf> {
         which(name, &self.path)
     }
 
     /// Is this program there, or would it be there after the steps before?
     pub fn have(&self, name: &str) -> bool {
-        self.which(name).is_some() || self.pretend.contains_key(&self.bin.join(name))
+        self.which(name).is_some() || self.pretend.contains_key(&self.program(name))
     }
 
     /// In a dry run: from here on, act as if this file had this text.
@@ -238,10 +243,7 @@ impl Ctx {
         let base = self.home.join(".cache/homebase");
         self.make_dirs(&base)?;
         let new = base.join(format!("work.{}-{}", std::process::id(), stamp()));
-        std::fs::DirBuilder::new()
-            .mode(0o700)
-            .create(&new)
-            .map_err(|e| format!("cannot make a work folder in ~/.cache: {e}"))?;
+        os::create_private_dir(&new).map_err(|e| format!("cannot make a work folder in ~/.cache: {e}"))?;
         self.work = Some(new.clone());
         Ok(new)
     }
@@ -365,14 +367,14 @@ impl Ctx {
         let real = file.canonicalize().map_err(|e| format!("cannot read {}: {e}", file.display()))?;
         let copy = self.copy_aside(&real, real.parent().unwrap_or(&self.home))?;
         self.info(&format!("the copy: {}", copy.display()));
-        let mode = real.metadata().map_or(0o644, |m| m.permissions().mode() & 0o777);
+        let mode = real.metadata().map_or(0o644, |m| os::mode(&m));
         write_file(&real, text.as_bytes(), mode)
     }
 
     /// A private file with a secret in it, mode 0600. It is a login: homebase never removes it.
     pub fn put_private(&mut self, file: &Path, what: &str, text: &Secret) -> Res {
         let same = std::fs::read_to_string(file).is_ok_and(|t| t == text.for_file());
-        if same && file.metadata().is_ok_and(|m| m.permissions().mode() & 0o077 == 0) {
+        if same && file.metadata().is_ok_and(|m| os::private(&m)) {
             self.ok(&format!("{} ({what})", file.display()));
             return Ok(());
         }
@@ -396,7 +398,7 @@ impl Ctx {
             std::fs::create_dir_all(to).map_err(|e| format!("cannot make {}: {e}", to.display()))?;
         }
         let bytes = std::fs::read(file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
-        let mode = file.metadata().map_or(0o600, |m| m.permissions().mode() & 0o777);
+        let mode = file.metadata().map_or(0o600, |m| os::mode(&m));
         let base = format!("{}.homebase-{}", file.file_name().unwrap_or_default().to_string_lossy(), stamp());
         for i in 0..1000 {
             let copy = to.join(if i == 0 { base.clone() } else { format!("{base}-{i}") });
@@ -457,16 +459,6 @@ impl Drop for Ctx {
     }
 }
 
-fn user_name() -> String {
-    // SAFETY: getpwuid gives null or a valid entry; the text is copied at once, and homebase has
-    // no other thread that asks.
-    let name = unsafe {
-        let p = libc::getpwuid(libc::getuid());
-        (!p.is_null()).then(|| std::ffi::CStr::from_ptr((*p).pw_name).to_string_lossy().into_owned())
-    };
-    name.or_else(|| std::env::var("USER").ok()).unwrap_or_default()
-}
-
 pub fn sum(file: &Path) -> Res<String> {
     let bytes = std::fs::read(file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
     Ok(Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect())
@@ -480,10 +472,11 @@ pub fn write_file(file: &Path, bytes: &[u8], mode: u32) -> Res {
     let new = PathBuf::from(new);
     let _ = std::fs::remove_file(&new);
     let write = || {
-        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(mode & 0o700).open(&new)?;
+        let mut f = os::create_private(&new, mode)?;
         f.write_all(bytes)?;
-        f.set_permissions(std::fs::Permissions::from_mode(mode))?;
+        os::set_mode(&f, mode)?;
         f.sync_all()?;
+        drop(f); // Windows does not rename an open file
         std::fs::rename(&new, file)
     };
     write().map_err(|e| {

@@ -193,8 +193,7 @@ fn ask_channel(default: Option<&str>) -> Res<Option<String>> {
 }
 
 fn private(p: &std::path::Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    p.metadata().is_ok_and(|m| m.len() > 0 && m.permissions().mode() & 0o077 == 0)
+    p.metadata().is_ok_and(|m| m.len() > 0 && crate::os::private(&m))
 }
 
 /// The steps of docs/broker.md. Each one is skipped when its result is there.
@@ -266,10 +265,8 @@ fn new_broker(c: &mut Ctx) -> Res<bool> {
         return Ok(false);
     }
     write(c)?;
-    use std::os::unix::fs::PermissionsExt;
     for d in [&dir, &admin] {
-        std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o700))
-            .map_err(|e| format!("cannot make {} private: {e}", d.display()))?;
+        crate::os::make_dir_private(d).map_err(|e| format!("cannot make {} private: {e}", d.display()))?;
     }
     tell(&format!("Keep a safe copy of ~/.coor/credentials-admin.\nIf people should get their logins themselves with GitHub, do step 5 of {BROKER_GUIDE}.\nLast, end the first token:\n\n    coor admin cloudflare init --account broker --revoke-bootstrap\n"));
     Ok(true)

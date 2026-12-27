@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use crate::ctx::{fill, write_file, Ctx, Mode, Put};
 use crate::sys::{measure, Machine};
-use crate::util::{fault, run, runs, usage, version_of, Res, LONG, SHORT};
+use crate::util::{fault, program, run, runs, usage, version_of, Res, LONG, SHORT};
 
 pub const TOOLS: [&str; 4] = ["coor", "sccache", "buildq", "roost"];
 
@@ -82,18 +82,19 @@ pub fn cache_for(m: Machine) -> u64 {
 /// Puts the finished program into the work folder and gives its path.
 fn fetch(c: &mut Ctx, tool: &str) -> Res<PathBuf> {
     let work = c.work_folder()?;
-    let done = work.join(tool);
+    let done = work.join(program(tool));
     let src = match local_source(tool) {
         Some(src) => {
             if !src.is_dir() {
                 return fault(format!("{} is not a folder", src.display()));
             }
-            if runs(&src.join(tool)) {
-                std::fs::copy(src.join(tool), &done).map_err(|e| format!("cannot copy {tool}: {e}"))?;
+            if runs(&src.join(program(tool))) {
+                std::fs::copy(src.join(program(tool)), &done).map_err(|e| format!("cannot copy {tool}: {e}"))?;
                 return Ok(done);
             }
             src
         }
+        None if tool == "coor" && cfg!(windows) => return coor_for_windows(c, &work, done),
         None => clone_pinned(c, tool, &work)?,
     };
     if tool == "coor" && local_source(tool).is_none() {
@@ -111,14 +112,48 @@ fn fetch(c: &mut Ctx, tool: &str) -> Res<PathBuf> {
     }
     c.info(&format!("building {tool}, this takes some minutes"));
     let target = work.join("target");
-    let mut build = c.command("nice");
-    build.args(["cargo", "build", "--quiet", "--release", "--locked", "-p", tool, "--manifest-path"]);
+    let mut build = if cfg!(windows) { c.command("cargo") } else { c.command("nice") };
+    if !cfg!(windows) {
+        build.arg("cargo");
+    }
+    build.args(["build", "--quiet", "--release", "--locked", "-p", tool, "--manifest-path"]);
     build.arg(src.join("Cargo.toml")).arg("--target-dir").arg(&target).env("TMPDIR", &work);
     let d = run(&mut build, LONG)?;
     if !d.ok() {
         return fault(format!("{tool} could not be built:\n{}", d.err));
     }
-    Ok(target.join("release").join(tool))
+    Ok(target.join("release").join(program(tool)))
+}
+
+/// The installer of coor does not know Windows. The same steps: the program of the release, and
+/// its sha256 from the release.
+fn coor_for_windows(c: &Ctx, work: &Path, done: PathBuf) -> Res<PathBuf> {
+    let (url, tag) = (pinned("COOR_URL"), pinned("COOR_TAG"));
+    let name = format!("coor-{tag}-x86_64-pc-windows-msvc.exe");
+    let sums = work.join("SHA256SUMS");
+    for (file, to) in [("SHA256SUMS", &sums), (name.as_str(), &done)] {
+        let mut curl = c.command("curl");
+        curl.args(["--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir", "=https"]);
+        curl.args(["--tlsv1.2", "--max-time", "600", "--output"]).arg(to);
+        let d = run(curl.arg(format!("{url}/releases/download/{tag}/{file}")), LONG)?;
+        if !d.ok() {
+            return fault(format!("cannot get {file} of coor {tag}: {}", d.err.trim()));
+        }
+    }
+    let list = std::fs::read_to_string(&sums).map_err(|e| format!("cannot read SHA256SUMS: {e}"))?;
+    if sum_in(&list, &name).is_none_or(|s| crate::ctx::sum(&done).map_or(true, |now| now != s)) {
+        return fault(format!("{name} does not have the sha256 that its release names; it is not installed"));
+    }
+    Ok(done)
+}
+
+/// The sha256 of one file in a list of `sha256sum`. None also when it is there twice.
+fn sum_in(list: &str, name: &str) -> Option<String> {
+    let mut found = list.lines().filter_map(|l| {
+        let (sum, file) = l.split_once(' ')?;
+        (file.trim_start().trim_start_matches('*') == name && sum.len() == 64).then(|| sum.to_lowercase())
+    });
+    found.next().filter(|_| found.next().is_none())
 }
 
 /// Exactly the commit of `versions`: git checks its content by its hash.
@@ -150,7 +185,7 @@ fn clone_pinned(c: &Ctx, tool: &str, work: &Path) -> Res<PathBuf> {
 
 /// A new program goes in with a rename, so a running one is not hurt.
 fn place(c: &Ctx, tool: &str, from: &Path, pin: &str) -> Res {
-    let to = c.bin.join(tool);
+    let to = c.program(tool);
     c.make_dirs(&c.bin)?;
     let bytes = std::fs::read(from).map_err(|e| format!("cannot read {}: {e}", from.display()))?;
     write_file(&to, &bytes, 0o755)?;
@@ -160,11 +195,11 @@ fn place(c: &Ctx, tool: &str, from: &Path, pin: &str) -> Res {
 
 /// True: another version than this homebase knows. Only for a program that homebase put in.
 pub fn other_pin(c: &Ctx, tool: &str) -> bool {
-    c.mine(&c.bin.join(tool)) && c.note(&format!("pins/{tool}")) != Some(pin(tool))
+    c.mine(&c.program(tool)) && c.note(&format!("pins/{tool}")) != Some(pin(tool))
 }
 
 fn install_program(c: &mut Ctx, tool: &str) -> Res {
-    let to = c.bin.join(tool);
+    let to = c.program(tool);
     if let Some(path) = c.which(tool) {
         let p = path.display();
         if path != to || !c.mine(&path) {
@@ -250,7 +285,9 @@ pub fn sccache_answers(c: &Ctx) -> bool {
 }
 
 fn cargo_dir(c: &Ctx) -> PathBuf {
-    std::env::var_os("CARGO_HOME").filter(|v| !v.is_empty()).map_or_else(|| c.home.join(".cargo"), PathBuf::from)
+    std::env::var_os("CARGO_HOME")
+        .filter(|v| !v.is_empty())
+        .map_or_else(|| crate::os::cargo_home(&c.home), PathBuf::from)
 }
 
 /// The value of `build.rustc-wrapper` in the settings of cargo.
@@ -357,6 +394,9 @@ fn serve_sccache(c: &mut Ctx, new_service: bool) -> Res {
 }
 
 pub fn buildq_settings(c: &Ctx) -> PathBuf {
+    if let Some(d) = std::env::var_os("APPDATA").filter(|v| cfg!(windows) && !v.is_empty()) {
+        return PathBuf::from(d).join("buildq/config");
+    }
     let base = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty());
     base.map_or_else(|| c.home.join(".config"), PathBuf::from).join("buildq/config")
 }
@@ -449,7 +489,7 @@ pub fn update(c: &mut Ctx, tool: &str) -> Res {
     if tool == "sccache" {
         return Ok(()); // It comes from your system, with its updates.
     }
-    let to = c.bin.join(tool);
+    let to = c.program(tool);
     if !c.unchanged(&to) {
         if let Some(p) = c.which(tool) {
             c.ok(&format!("{} is yours; not changed", p.display()));
@@ -490,7 +530,7 @@ fn builds_run(c: &Ctx) -> bool {
 }
 
 pub fn go_back(c: &mut Ctx, tool: &str) -> Res {
-    let (to, old) = (c.bin.join(tool), c.state.join("previous").join(tool));
+    let (to, old) = (c.program(tool), c.state.join("previous").join(tool));
     if !old.is_file() {
         return fault(format!("there is no version before for {tool}"));
     }
@@ -591,13 +631,15 @@ pub fn after_remove(c: &Ctx) {
 /// Programs that homebase needs, with what each is for.
 pub fn needs(c: &Ctx) -> Vec<(&'static str, String)> {
     let p = |n: &str| c.sys.packages(n);
-    vec![
-        ("git", p("git")),
-        ("curl", p("curl")),
-        ("tmux", p("tmux")),
+    let mut all = vec![("git", p("git")), ("curl", p("curl"))];
+    if fits(c.sys.name(), "roost") {
+        all.push(("tmux", p("tmux")));
+    }
+    all.extend([
         ("cargo", "it builds buildq and roost. See https://rustup.rs".into()),
         ("sccache", format!("{} (or: cargo install --locked sccache)", p("sccache"))),
-    ]
+    ]);
+    all
 }
 
 /// Runs a program for the person, in this terminal. Its Ctrl-C is not ours.
@@ -630,6 +672,17 @@ mod tests {
         assert!(TOOLS.iter().all(|t| fits("Linux", t)));
         let mac: Vec<_> = TOOLS.into_iter().filter(|t| fits("macOS", t)).collect();
         assert_eq!(mac, ["coor", "sccache", "buildq"]);
+    }
+
+    #[test]
+    fn the_sum_of_one_file() {
+        let (a, b) = ("A".repeat(64), "b".repeat(64));
+        let list = format!("{a}  coor.exe\n{b} *other\n{b}  twice\n{a}  twice\nshort  bad\n");
+        assert_eq!(sum_in(&list, "coor.exe").unwrap(), "a".repeat(64));
+        assert_eq!(sum_in(&list, "other").unwrap(), b);
+        for n in ["twice", "bad", "coor", ""] {
+            assert_eq!(sum_in(&list, n), None, "{n}");
+        }
     }
 
     #[test]

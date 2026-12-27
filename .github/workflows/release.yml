@@ -56,11 +56,14 @@ jobs:
         run: |
           mkdir release
           cp "target/$TARGET/release/homebase$EXE" "release/$FILE"
-          "release/$FILE" --version | tee /dev/stderr | grep -x "homebase $(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)"
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+          "release/$FILE" --version | tr -d '\r' > version.txt
+          cat version.txt
+          grep -qx "homebase $version" version.txt
           "release/$FILE" check --json || [ $? = 1 ]
       - name: It needs no library
         if: runner.os == 'Linux'
-        run: file "release/$FILE" | tee /dev/stderr | grep -E 'static(ally|-pie) linked'
+        run: file "release/$FILE" | grep -E 'static(ally|-pie) linked'
       - name: Try it in a shell of MSYS2
         if: runner.os == 'Windows'
         env:

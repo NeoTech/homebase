@@ -30,7 +30,7 @@ jobs:
       - run: cargo test --locked
       - run: shellcheck -x homebase tests/*.sh tests/standins/buildq tests/standins/c* tests/standins/loginctl tests/standins/s*
 
-  # Real systemd, sccache, buildq and roost; the last two are built from the file `versions`.
+  # Real systemd, sccache, buildq and roost; the last two come from the releases in the file `versions`.
   container:
     runs-on: ubuntu-latest
     timeout-minutes: 40

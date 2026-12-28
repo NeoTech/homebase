@@ -17,7 +17,7 @@ fn name_for(tool: &str, system: &str, processor: &str) -> Option<String> {
     let processor = if processor == "aarch64" { "arm64" } else { processor };
     let known = match system {
         "linux" => matches!(processor, "x86_64" | "arm64"),
-        "macos" => tool != "roost" && matches!(processor, "x86_64" | "arm64"),
+        "macos" => tool != "roost" && processor == "arm64",
         "windows" => tool != "roost" && processor == "x86_64",
         _ => false,
     };
@@ -154,7 +154,10 @@ mod tests {
             f("roost", "linux", "aarch64") && f("buildq", "macos", "aarch64") && f("homebase", "windows", "x86_64")
         );
         assert!(
-            !f("roost", "macos", "x86_64") && !f("buildq", "windows", "aarch64") && !f("buildq", "linux", "riscv64")
+            !f("roost", "macos", "aarch64")
+                && !f("buildq", "macos", "x86_64")
+                && !f("buildq", "windows", "aarch64")
+                && !f("buildq", "linux", "riscv64")
         );
     }
 

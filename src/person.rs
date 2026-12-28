@@ -115,7 +115,7 @@ pub fn packages(c: &Ctx, tools: &[&str]) -> Res {
             (tools.contains(&"buildq") && c.which("buildq").is_none())
                 || (tools.contains(&"roost") && c.which("roost").is_none())
         }
-        "curl" => tools.contains(&"coor"),
+        "curl" => ["coor", "buildq", "roost"].iter().any(|t| tools.contains(t)),
         _ => true,
     };
     let missing: Vec<_> = needs(c).into_iter().filter(|(n, _)| wanted(n) && c.which(n).is_none()).collect();

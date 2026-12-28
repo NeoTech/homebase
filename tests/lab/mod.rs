@@ -167,6 +167,19 @@ impl Lab {
         fs::write(&f, fs::read_to_string(&f).unwrap() + "# new\n").unwrap();
     }
 
+    /// Makes a release that the stand-in for curl gives, the newest one, and returns its program.
+    pub fn release(&self, tool: &str, tag: &str) -> String {
+        let dir = self.base.join("releases").join(tool).join(tag);
+        let processor = if cfg!(target_arch = "aarch64") { "arm64" } else { "x86_64" };
+        let name = format!("{tool}-{}-{processor}", std::env::consts::OS);
+        let text = format!("#!/bin/sh\necho \"{tool} {}\"\n", tag.trim_start_matches('v'));
+        put(&dir.join(&name), &text, 0o644);
+        let d = Command::new("sha256sum").arg(&name).current_dir(&dir).output().unwrap();
+        put(&dir.join("SHA256SUMS"), &String::from_utf8(d.stdout).unwrap(), 0o644);
+        put(&self.base.join("releases").join(tool).join("latest"), tag, 0o644);
+        text
+    }
+
     /// All files below HOME with mode, time and content; without what the stand-ins write.
     pub fn snapshot(&self) -> BTreeMap<String, String> {
         let mut all = BTreeMap::new();

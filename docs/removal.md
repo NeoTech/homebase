@@ -4,7 +4,7 @@ Each of these commands first shows its list of changes, and asks once. `--dry-ru
 
 ## Update
 
-    cargo install --locked --git https://github.com/NeoTech/homebase
+    homebase self-update
     homebase update --dry-run
     homebase update
 
@@ -14,7 +14,10 @@ Each of these commands first shows its list of changes, and asks once. `--dry-ru
   command if it is too old.
 - **Sessions run on** with the old programs. They take the new coor when they start again:
   `roost restart NAME`, one after the other. It waits until the session is not busy.
-- **buildq** is not updated while a build runs. Try again later.
+- **Builds that run or wait** go on with the old buildq.
+- **A tool that updated itself** (`buildq self-update`, `roost self-update`) counts as put in by homebase, as
+  long as the file is the one of its release. A later version than homebase knows stays.
+- `homebase self-update` came with 0.4.0. An older one: [install](../README.md#install) it again.
 - If you have your own broker: [first the broker](broker.md#update).
 
 ## Back to the version before

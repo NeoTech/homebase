@@ -142,7 +142,7 @@ tokens of the agents each live 90 days if you say nothing else.
 
 The broker first, then the servers. On the machine with the admin login:
 
-    cargo install --locked --git https://github.com/NeoTech/homebase
+    homebase self-update
     homebase update coor
     coor --version
     coor install --account broker --release vX.Y.Z

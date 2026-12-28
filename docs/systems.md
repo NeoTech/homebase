@@ -14,10 +14,16 @@ smaller part on Windows.
 ## macOS
 
     brew install git curl sccache
-    cargo install --locked --git https://github.com/NeoTech/homebase
+    mkdir -p ~/.local/bin
+    curl -fL -o ~/.local/bin/homebase https://github.com/NeoTech/homebase/releases/latest/download/homebase-macos-arm64
+    chmod +x ~/.local/bin/homebase
+    export PATH="$HOME/.local/bin:$PATH"
     homebase check
     homebase install coor sccache buildq
 
+- **A Mac with an Intel processor** has no finished program: install Rust from
+  [rustup.rs](https://rustup.rs), then `cargo install --locked --git https://github.com/NeoTech/homebase`.
+  homebase builds buildq with it too.
 - **What works:** `check`, the programs coor and buildq, and the line for sccache in the settings of
   cargo. `update` and `remove` work for them too.
 - **What does not:** homebase starts no services there. sccache starts with the first build.
@@ -33,9 +39,7 @@ in, runs a command and goes out again. coor and sccache were not tried there wit
 
 ## Windows
 
-homebase for Windows is made for a shell of [MSYS2](https://www.msys2.org). Open "MSYS2 UCRT64" and
-install Rust from [rustup.rs](https://rustup.rs) for Windows; it builds buildq. So that MSYS2 finds
-`cargo`, set `MSYS2_PATH_TYPE=inherit` for your user and open the shell again. Then:
+homebase for Windows is made for a shell of [MSYS2](https://www.msys2.org). Open "MSYS2 UCRT64":
 
     pacman -S git curl mingw-w64-ucrt-x86_64-sccache
     mkdir -p ~/.local/bin

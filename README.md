@@ -9,35 +9,34 @@ four tools for that, and one folder and one login for each agent:
 
 | Tool | What it does | Version that homebase puts in |
 |---|---|---|
-| [coor](https://github.com/NeoTech/agent-swarm) | messages, claims and queues between agents, over a broker in your own Cloudflare account | release `v0.1.25`, commit `cca4770` |
+| [coor](https://github.com/NeoTech/agent-swarm) | messages, claims and queues between agents, over a broker in your own Cloudflare account | release `v0.1.25` |
 | [sccache](https://github.com/mozilla/sccache) | keeps compiled Rust code, for all agents together | that of your system |
-| [buildq](https://github.com/NeoTech/buildq) | one queue and one pool of threads for all builds | commit `01bf030` |
-| [roost](https://github.com/NeoTech/roost) | brings agent sessions back after a crash or a reboot | 0.2.0, commit `d0402d0` |
+| [buildq](https://github.com/NeoTech/buildq) | one queue and one pool of threads for all builds | release `v0.2.1` |
+| [roost](https://github.com/NeoTech/roost) | brings agent sessions back after a crash or a reboot | release `v0.3.0` |
 
-The full commits are in the file [versions](versions). You can leave out each of the tools. homebase
+The releases and their commits are in the file [versions](versions). You can leave out each of the tools. homebase
 has no copy of them, and it never runs a step that needs root: it shows you the command.
 
 ## Install
 
-You need a Linux with systemd, a normal user account for the agents (not root), and Rust 1.89 or
-later ([rustup.rs](https://rustup.rs)). Log in with ssh as that user, not with `su`.
+You need a Linux with systemd and a normal user account for the agents (not root). Log in with ssh
+as that user, not with `su`. On an x86-64 processor:
 
-    sudo apt install git curl tmux sccache build-essential
-    cargo install --locked --git https://github.com/NeoTech/homebase
-    homebase
-
-Or download the finished program from the
-[releases](https://github.com/NeoTech/homebase/releases/latest). On a Linux with an x86-64 processor:
-
+    sudo apt install git curl tmux sccache
     f=homebase-linux-x86_64
     u=https://github.com/NeoTech/homebase/releases/latest/download
     curl -fLO "$u/$f" -fLO "$u/SHA256SUMS"
     sha256sum --ignore-missing -c SHA256SUMS && install -D "$f" ~/.local/bin/homebase
+    ~/.local/bin/homebase
 
 The other files are `homebase-linux-arm64`, `homebase-macos-arm64` (Apple Silicon) and
-`homebase-windows-x86_64.exe`. homebase still needs Rust to build buildq and roost.
+`homebase-windows-x86_64.exe`. homebase takes coor, buildq and roost from their releases too, and
+checks the sha256 of each file. So you need no Rust, but on a system without a finished program, such
+as a Mac with an Intel processor, homebase builds buildq with it.
 
-Or from a clone. The first start builds the program:
+Or build homebase yourself, with Rust 1.89 or later ([rustup.rs](https://rustup.rs)) and a C linker:
+`cargo install --locked --git https://github.com/NeoTech/homebase`. Or from a clone, where the first
+start builds the program:
 
     git clone https://github.com/NeoTech/homebase
     cd homebase
@@ -65,6 +64,7 @@ Each step of the guide is also a command, for scripts and for agents:
 | `profile set`, `list` | kinds of agents: a login, a model server of your own, Codex |
 | `login [NAME...]` | the steps that only a person can do, one by one |
 | `update [TOOL...]`, `update --back TOOL` | the versions that this homebase knows, or the one before |
+| `self-update [--check]` | the newest release of homebase itself |
 | `remove [TOOL...]` | takes out what homebase put in, and nothing else |
 
 `homebase --help` shows all options. The most useful ones:
@@ -85,7 +85,7 @@ Only a part of the tools:
 - **It never writes over a file that is yours** or that you changed. It shows you the lines to add.
 - **It never shows a secret.** A key is typed hidden or read from a file, and goes only into a
   private file (mode 0600). There is no option that takes one.
-- **It never ends a session or a build that runs.** While a build runs, it does not update buildq.
+- **It never ends a session or a build that runs.** They go on with the old program after an update.
 - **It never deletes** a work folder, a login or a conversation, also not with `remove`.
 
 ## What it writes
@@ -103,12 +103,13 @@ Only a part of the tools:
 
 ## Update
 
-    cargo install --locked --git https://github.com/NeoTech/homebase
+    homebase self-update
     homebase update --dry-run
     homebase update
 
-A homebase knows one version of each tool, so homebase itself comes first. In a clone, use
-`git pull` in place of the first line. If you have your own broker, read
+A homebase knows one version of each tool, so homebase itself comes first. A tool that updated
+itself to a later one (`buildq self-update`, `roost self-update`) stays. In a clone, use `git pull` in
+place of the first line; a homebase before 0.4.0 has no `self-update`: [install](#install) it again. If you have your own broker, read
 [how to update it](docs/broker.md#update). `homebase update --back TOOL` brings back the version
 before. More in [Update and undo](docs/removal.md).
 

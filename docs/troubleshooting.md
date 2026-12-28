@@ -16,10 +16,11 @@ they do only what is missing.
 
 ## `homebase`, `coor` or `roost`: command not found
 
-- `homebase` is in `~/.cargo/bin`. Log in again after the install of Rust.
-- The others are in `~/.local/bin`. Add this line to `~/.profile` and log in again:
+- They are in `~/.local/bin`. Add this line to `~/.profile` and log in again:
 
       export PATH="$HOME/.local/bin:$PATH"
+
+- A `homebase` that cargo installed is in `~/.cargo/bin`.
 
 ## `do not run homebase as root`
 
@@ -41,9 +42,14 @@ With `gh` 2.49 or later on the machine, coor also checks who built its program (
 `gh` wants a login for that: `gh auth login`. Then run `homebase install coor` again. The deploy of a
 new broker needs the same.
 
+## `it is not installed`: a file does not have its sha256
+
+The download is not the file of the release. Try again; if it stays so, please
+[open an issue](https://github.com/NeoTech/homebase/issues). homebase changed nothing.
+
 ## cargo cannot build homebase, buildq or roost
 
-It needs Rust 1.89 or later (`rustup update`) and a C linker (`sudo apt install build-essential`).
+Only a system without a finished program needs cargo, or a homebase that you build yourself. It needs Rust 1.89 or later (`rustup update`) and a C linker (`sudo apt install build-essential`).
 
 ## All builds stand still, and the machine has nothing to do
 
@@ -106,7 +112,7 @@ It waits until the server is there and has the model. `roost status` says so.
 ## `this roost is too old for profiles`
 
 homebase writes settings for roost 0.2.0 or later. If homebase put roost in: `homebase update roost`.
-If you did: `cargo install --locked --git https://github.com/NeoTech/roost`.
+If you did: `roost self-update`, from 0.3.0 on; before that, install it again as you did.
 
 ## `... is yours; not changed`
 

@@ -1,5 +1,22 @@
 #!/usr/bin/env bash
-# Stand-in for curl: the list of models from the file ~/models, or no answer.
+# Stand-in for curl: the files of releases from the folder `releases` beside HOME, and the list of
+# models from the file ~/models. Else no answer.
 echo "curl $*" >>"$HOME/calls"
+for url; do :; done # the last argument
+case $url in
+  https://github.com/NeoTech/*/releases/*)
+    path=${url#https://github.com/NeoTech/} tool=${path%%/*}
+    from=$HOME/../releases/$tool
+    if [ "$path" = "$tool/releases/latest" ]; then
+      [ -f "$from/latest" ] || exit 22
+      printf 'HTTP/2 200\n\nhttps://github.com/NeoTech/%s/releases/tag/%s' "$tool" "$(cat "$from/latest")"
+      exit
+    fi
+    file=$from/${path#"$tool/releases/download/"} to=
+    [ -f "$file" ] || { echo "curl: (22) 404" >&2; exit 22; }
+    while [ $# -gt 1 ]; do [ "$1" != --output ] || to=$2; shift; done
+    if [ -n "$to" ]; then cat "$file" >"$to"; else cat "$file"; fi
+    exit ;;
+esac
 [ -f "$HOME/models" ] || exit 7
 printf '%s\n200' "$(cat "$HOME/models")"

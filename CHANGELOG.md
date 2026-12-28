@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0
+
+No Rust needed, and homebase updates itself.
+
+- `install` and `update` take buildq and roost from their releases and check the sha256. Rust builds them
+  only where a release has no program for the system.
+- `homebase self-update` puts in the newest release of homebase; with `--check` it only looks. From an
+  older homebase, download this version once.
+- A tool that updated itself (`buildq self-update`, `roost self-update`) is no longer taken for a change by
+  you, and `update` never puts an older version in its place.
+- `update` does not wait for builds any more. They go on with the old buildq.
+- buildq 0.2.1 and roost 0.3.0.
+- No finished program for a Mac with an Intel processor any more: build homebase there with cargo.
+
 ## 0.3.0
 
 Programs to download, and a first part for Windows.

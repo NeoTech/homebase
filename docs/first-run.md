@@ -15,22 +15,24 @@ numbers will be different on your machine.
    and nothing can run in the background.
 3. **The programs that homebase needs:**
 
-       sudo apt install git curl tmux sccache build-essential
+       sudo apt install git curl tmux sccache
 
-   `build-essential` has the linker that Rust needs. If you forget one of the others, homebase names
-   it and waits for you. If the agents work with GitHub, they also want `gh`. **If `gh` is there, log
+   If you forget one of them, homebase names it and waits for you. If the agents work with GitHub, they also want `gh`. **If `gh` is there, log
    in with it first: `gh auth login`.** With `gh` 2.49 or later, the installer of coor uses it to
    check who built the program, and stops without a login.
-4. **Rust** from [rustup.rs](https://rustup.rs). Log in again after it, so that your shell finds
-   `cargo`.
-5. **A login for the agents**: an account for Claude Code or Codex, or the address of a model server
+4. **A login for the agents**: an account for Claude Code or Codex, or the address of a model server
    of your own.
-6. **The repository** that they shall work on, and a git login on this server that can clone it.
+5. **The repository** that they shall work on, and a git login on this server that can clone it.
 
 ## Start
 
-    cargo install --locked --git https://github.com/NeoTech/homebase
-    homebase
+    f=homebase-linux-x86_64
+    u=https://github.com/NeoTech/homebase/releases/latest/download
+    curl -fLO "$u/$f" -fLO "$u/SHA256SUMS"
+    sha256sum --ignore-missing -c SHA256SUMS && install -D "$f" ~/.local/bin/homebase
+    ~/.local/bin/homebase
+
+This is for an x86-64 processor; for ARM, the first line is `f=homebase-linux-arm64`.
 
 At each question:
 
@@ -41,7 +43,7 @@ At each question:
 First you see what the machine has:
 
     This machine
-    ok      machine, systemd, git, curl, tmux, cargo, gh
+    ok      machine, systemd, git, curl, tmux, gh
     missing coor, buildq, roost: the set up can put them in
     note    linger    your services run only while you are logged in: loginctl enable-linger (or with
                       sudo, and your user name)

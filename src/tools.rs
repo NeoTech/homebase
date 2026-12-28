@@ -5,6 +5,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use crate::ctx::{fill, write_file, Ctx, Mode, Put};
+use crate::release;
 use crate::sys::{measure, Machine};
 use crate::util::{fault, program, run, runs, usage, version_of, Res, LONG, SHORT};
 
@@ -32,6 +33,18 @@ pub fn pin(tool: &str) -> String {
         Some(s) => format!("local:{}", s.display()),
         None => pinned(&format!("{}_COMMIT", tool.to_uppercase())),
     }
+}
+
+/// The release that `versions` names for a tool. None: a local folder is in its place, or there is
+/// no release.
+fn tag(tool: &str) -> Option<String> {
+    let tag = pinned(&format!("{}_TAG", tool.to_uppercase()));
+    (local_source(tool).is_none() && !tag.is_empty()).then_some(tag)
+}
+
+/// The tag, and the file of that release for this machine. Then nothing has to be built.
+fn finished(tool: &str) -> Option<(String, String)> {
+    Some((tag(tool)?, release::file_name(tool)?))
 }
 
 /// The tools that are named, in their order; without a name all.
@@ -94,7 +107,15 @@ fn fetch(c: &mut Ctx, tool: &str) -> Res<PathBuf> {
             }
             src
         }
-        None if tool == "coor" && cfg!(windows) => return coor_for_windows(c, &work, done),
+        // The installer of coor does not know Windows.
+        None if tool == "coor" && cfg!(windows) => {
+            let tag = pinned("COOR_TAG");
+            return release::get(c, &pinned("COOR_URL"), &tag, &format!("coor-{tag}-x86_64-pc-windows-msvc.exe"));
+        }
+        None if tool != "coor" && finished(tool).is_some() => {
+            let Some((tag, name)) = finished(tool) else { return fault("no release") };
+            return release::get(c, &pinned(&format!("{}_URL", tool.to_uppercase())), &tag, &name);
+        }
         None => clone_pinned(c, tool, &work)?,
     };
     if tool == "coor" && local_source(tool).is_none() {
@@ -123,37 +144,6 @@ fn fetch(c: &mut Ctx, tool: &str) -> Res<PathBuf> {
         return fault(format!("{tool} could not be built:\n{}", d.err));
     }
     Ok(target.join("release").join(program(tool)))
-}
-
-/// The installer of coor does not know Windows. The same steps: the program of the release, and
-/// its sha256 from the release.
-fn coor_for_windows(c: &Ctx, work: &Path, done: PathBuf) -> Res<PathBuf> {
-    let (url, tag) = (pinned("COOR_URL"), pinned("COOR_TAG"));
-    let name = format!("coor-{tag}-x86_64-pc-windows-msvc.exe");
-    let sums = work.join("SHA256SUMS");
-    for (file, to) in [("SHA256SUMS", &sums), (name.as_str(), &done)] {
-        let mut curl = c.command("curl");
-        curl.args(["--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir", "=https"]);
-        curl.args(["--tlsv1.2", "--max-time", "600", "--output"]).arg(to);
-        let d = run(curl.arg(format!("{url}/releases/download/{tag}/{file}")), LONG)?;
-        if !d.ok() {
-            return fault(format!("cannot get {file} of coor {tag}: {}", d.err.trim()));
-        }
-    }
-    let list = std::fs::read_to_string(&sums).map_err(|e| format!("cannot read SHA256SUMS: {e}"))?;
-    if sum_in(&list, &name).is_none_or(|s| crate::ctx::sum(&done).map_or(true, |now| now != s)) {
-        return fault(format!("{name} does not have the sha256 that its release names; it is not installed"));
-    }
-    Ok(done)
-}
-
-/// The sha256 of one file in a list of `sha256sum`. None also when it is there twice.
-fn sum_in(list: &str, name: &str) -> Option<String> {
-    let mut found = list.lines().filter_map(|l| {
-        let (sum, file) = l.split_once(' ')?;
-        (file.trim_start().trim_start_matches('*') == name && sum.len() == 64).then(|| sum.to_lowercase())
-    });
-    found.next().filter(|_| found.next().is_none())
 }
 
 /// Exactly the commit of `versions`: git checks its content by its hash.
@@ -193,9 +183,37 @@ fn place(c: &Ctx, tool: &str, from: &Path, pin: &str) -> Res {
     c.set_note(&format!("pins/{tool}"), pin)
 }
 
-/// True: another version than this homebase knows. Only for a program that homebase put in.
+/// The program is the release that this homebase knows, or a later one.
+fn new_enough(c: &Ctx, tool: &str) -> bool {
+    tag(tool).is_some_and(|t| version(c, tool).is_some_and(|v| Some(v) >= version_of(&t)))
+}
+
+/// True: an older version than this homebase knows. Only for a program that homebase put in.
 pub fn other_pin(c: &Ctx, tool: &str) -> bool {
-    c.mine(&c.program(tool)) && c.note(&format!("pins/{tool}")) != Some(pin(tool))
+    c.mine(&c.program(tool)) && c.note(&format!("pins/{tool}")) != Some(pin(tool)) && !new_enough(c, tool)
+}
+
+/// The tools can update themselves. Then the file is not the one that homebase wrote, but its
+/// release knows its checksum: it is no change by the user.
+fn accept_self_update(c: &mut Ctx, tool: &str) -> Res {
+    let to = c.program(tool);
+    if !c.mine(&to) || !to.is_file() || c.unchanged(&to) || local_source(tool).is_some() {
+        return Ok(());
+    }
+    let Some([a, b, d]) = version(c, tool) else { return Ok(()) };
+    let tag = format!("v{a}.{b}.{d}");
+    match release::sums(c, &pinned(&format!("{}_URL", tool.to_uppercase())), &tag) {
+        Ok(list) if release::names_sum(&list, &crate::ctx::sum(&to)?) => {
+            c.accept(tool, &to)?;
+            if !c.dry {
+                c.set_note(&format!("pins/{tool}"), &tag)?;
+            }
+        }
+        Err(crate::util::Stop::Quit) => return Err(crate::util::Stop::Quit),
+        // Not from a release, or GitHub gives no answer: then it counts as yours.
+        _ => {}
+    }
+    Ok(())
 }
 
 fn install_program(c: &mut Ctx, tool: &str) -> Res {
@@ -217,6 +235,9 @@ fn install_program(c: &mut Ctx, tool: &str) -> Res {
     let from = match local_source(tool) {
         Some(s) => s.display().to_string(),
         None if tool == "coor" => format!("{}, release {}", pinned("COOR_URL"), pinned("COOR_TAG")),
+        None if finished(tool).is_some() => {
+            format!("{}, release {}", pinned(&format!("{}_URL", tool.to_uppercase())), tag(tool).unwrap_or_default())
+        }
         None => format!("{}, commit {:.10}", pinned(&format!("{}_URL", tool.to_uppercase())), pin(tool)),
     };
     if !c.change(&format!("install {tool} as {} (from {from})", to.display())) {
@@ -490,6 +511,7 @@ pub fn update(c: &mut Ctx, tool: &str) -> Res {
         return Ok(()); // It comes from your system, with its updates.
     }
     let to = c.program(tool);
+    accept_self_update(c, tool)?;
     if !c.unchanged(&to) {
         if let Some(p) = c.which(tool) {
             c.ok(&format!("{} is yours; not changed", p.display()));
@@ -497,14 +519,11 @@ pub fn update(c: &mut Ctx, tool: &str) -> Res {
         return Ok(());
     }
     let old = c.note(&format!("pins/{tool}")).unwrap_or_default();
-    if old == pin(tool) && local_source(tool).is_none() {
+    if local_source(tool).is_none() && (old == pin(tool) || new_enough(c, tool)) {
         c.ok(&format!("{tool} is up to date"));
         return Ok(());
     }
-    if tool == "buildq" && builds_run(c) {
-        return c.undone("builds run now. Update buildq later: homebase update buildq");
-    }
-    if !c.change(&format!("update {tool}: {old} -> {}", pin(tool))) {
+    if !c.change(&format!("update {tool}: {old} -> {}", tag(tool).unwrap_or_else(|| pin(tool)))) {
         return Ok(());
     }
     let new = fetch(c, tool)?;
@@ -520,16 +539,8 @@ pub fn update(c: &mut Ctx, tool: &str) -> Res {
     Ok(())
 }
 
-/// The builds of two versions of buildq would share one pool.
-fn builds_run(c: &Ctx) -> bool {
-    let d = run(c.command("buildq").arg("--status"), SHORT);
-    d.is_ok_and(|d| {
-        let mut running = d.out.lines().filter_map(|l| l.strip_prefix("running ")?.split_whitespace().next());
-        running.any(|n| n != "0")
-    })
-}
-
 pub fn go_back(c: &mut Ctx, tool: &str) -> Res {
+    accept_self_update(c, tool)?;
     let (to, old) = (c.program(tool), c.state.join("previous").join(tool));
     if !old.is_file() {
         return fault(format!("there is no version before for {tool}"));
@@ -539,9 +550,6 @@ pub fn go_back(c: &mut Ctx, tool: &str) -> Res {
     }
     let now = c.note(&format!("pins/{tool}")).unwrap_or_default();
     let before = c.note(&format!("previous/{tool}.pin")).unwrap_or_default();
-    if tool == "buildq" && builds_run(c) {
-        return c.undone("builds run now. Change buildq later");
-    }
     if !c.change(&format!("back: {tool} {now} -> {before}")) {
         return Ok(());
     }
@@ -579,6 +587,7 @@ pub fn remove(c: &mut Ctx, tool: &str) -> Res {
     if tool == "sccache" {
         remove_wrapper(c)?;
     }
+    accept_self_update(c, tool)?;
     c.remove_files(tool)?;
     if !c.dry {
         for f in [format!("pins/{tool}"), format!("previous/{tool}"), format!("previous/{tool}.pin")] {
@@ -635,10 +644,10 @@ pub fn needs(c: &Ctx) -> Vec<(&'static str, String)> {
     if fits(c.sys.name(), "roost") {
         all.push(("tmux", p("tmux")));
     }
-    all.extend([
-        ("cargo", "it builds buildq and roost. See https://rustup.rs".into()),
-        ("sccache", format!("{} (or: cargo install --locked sccache)", p("sccache"))),
-    ]);
+    if ["buildq", "roost"].iter().any(|t| fits(c.sys.name(), t) && finished(t).is_none()) {
+        all.push(("cargo", "it builds buildq and roost. See https://rustup.rs".into()));
+    }
+    all.push(("sccache", format!("{} (or: cargo install --locked sccache)", p("sccache"))));
     all
 }
 
@@ -675,17 +684,6 @@ mod tests {
     }
 
     #[test]
-    fn the_sum_of_one_file() {
-        let (a, b) = ("A".repeat(64), "b".repeat(64));
-        let list = format!("{a}  coor.exe\n{b} *other\n{b}  twice\n{a}  twice\nshort  bad\n");
-        assert_eq!(sum_in(&list, "coor.exe").unwrap(), "a".repeat(64));
-        assert_eq!(sum_in(&list, "other").unwrap(), b);
-        for n in ["twice", "bad", "coor", ""] {
-            assert_eq!(sum_in(&list, n), None, "{n}");
-        }
-    }
-
-    #[test]
     fn heat_marks_only_on_linux() {
         assert!(heat_marks("Linux").ends_with("\ndisk_temp_high = 75\ndisk_temp_low = 68\n"));
         assert_eq!(heat_marks("macOS"), "");
@@ -704,6 +702,8 @@ mod tests {
             assert_eq!(pinned(&format!("{t}_COMMIT")).len(), 40);
             assert!(pinned(&format!("{t}_URL")).starts_with("https://github.com/NeoTech/"));
         }
-        assert!(version_of(&pinned("ROOST_MIN")).is_some());
+        for v in ["COOR_TAG", "BUILDQ_TAG", "ROOST_TAG", "ROOST_MIN"] {
+            assert!(version_of(&pinned(v)).is_some(), "{v}");
+        }
     }
 }

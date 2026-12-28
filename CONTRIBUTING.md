@@ -9,7 +9,7 @@ Issues and pull requests are welcome. Before a larger change, open an issue.
     tests/container.sh         some minutes; needs a recent Docker (tried with version 29)
 
 None of these tests touches your own settings, sessions or services: each one has a new HOME, and
-homebase finds only stand-ins there. The container builds the real buildq and roost.
+homebase finds only stand-ins there. The container takes the real buildq and roost from their releases.
 
 - Read the rules in [DESIGN.md](DESIGN.md). The first ones: look before you change, never over a
   file of the user, `--dry-run` changes nothing, no secret on the screen.
@@ -28,7 +28,7 @@ folders and workers.
 
 ## A new version of a tool
 
-Change the commit in [versions](versions), and for coor also the release. The table at the top of the
+Change the release and its commit in [versions](versions). The table at the top of the
 [README](README.md) names them too. `tests/container.sh` tries the new buildq and roost.
 
 What you send is under the Apache License 2.0, as the rest.

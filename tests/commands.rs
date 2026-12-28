@@ -108,12 +108,11 @@ fn everything_in_an_empty_home() {
     l.unset("PATH");
 
     l.change_source("buildq");
-    l.write("builds", "1");
-    has(&l.expect(1, &["update", "buildq"]), "builds run now");
-    fs::remove_file(l.path("builds")).unwrap();
     l.expect(0, &["update", "--check"]);
     same(&before, &l.snapshot());
+    l.write("builds", "1"); // a build that runs is no reason to wait: it keeps its old program
     l.expect(0, &["update"]);
+    fs::remove_file(l.path("builds")).unwrap();
     has(&l.read(".local/bin/buildq"), "# new");
     l.expect(0, &["update", "--back", "buildq"]);
     has_not(&l.read(".local/bin/buildq"), "# new");
@@ -172,6 +171,88 @@ fn files_of_the_user_are_there_already() {
     same(&before, &files(&l));
 }
 
+/// The programs come from a release, with their checksum. A tool that updated itself is no change by
+/// the user.
+#[test]
+fn programs_of_a_release() {
+    let mut l = Lab::new("release");
+    l.unset("HOMEBASE_SRC_BUILDQ");
+    l.hide("cargo");
+    let file = l.base.join("versions");
+    let know = |tag: &str| {
+        let url = "https://github.com/NeoTech/buildq";
+        fs::write(&file, format!("BUILDQ_URL={url}\nBUILDQ_COMMIT=commit-of-{tag}\nBUILDQ_TAG={tag}\n")).unwrap();
+    };
+    l.set("HOMEBASE_TEST_VERSIONS", &file.display().to_string());
+    let one = l.release("buildq", "v1.0.0");
+    let two = l.release("buildq", "v1.1.0");
+    let three = l.release("buildq", "v1.2.0");
+
+    know("v1.0.0");
+    let sums = l.base.join("releases/buildq/v1.0.0/SHA256SUMS");
+    let right = fs::read_to_string(&sums).unwrap();
+    fs::write(&sums, right.replace(&right[..64], &"0".repeat(64))).unwrap();
+    has(&l.expect(1, &["install", "buildq"]), "sha256");
+    assert!(!l.has(".local/bin/buildq"), "a file with another checksum stays out");
+    fs::write(&sums, right).unwrap();
+    l.expect(0, &["install", "buildq"]);
+    assert_eq!(l.read(".local/bin/buildq"), one);
+
+    // buildq updates itself: later than homebase knows, so it stays.
+    put(&l.path(".local/bin/buildq"), &two, 0o755);
+    let before = l.snapshot();
+    has(&l.expect(0, &["update", "--dry-run"]), "buildq is up to date");
+    same(&before, &l.snapshot());
+    has(&l.expect(0, &["update"]), "buildq is up to date");
+    assert_eq!(l.read(".local/bin/buildq"), two);
+    // Then homebase knows a later one.
+    know("v1.2.0");
+    l.expect(0, &["update"]);
+    assert_eq!(l.read(".local/bin/buildq"), three);
+    l.expect(0, &["update", "--back", "buildq"]);
+    assert_eq!(l.read(".local/bin/buildq"), two);
+
+    // A program that no release has is a change by the user.
+    let own = two + "# mine\n";
+    put(&l.path(".local/bin/buildq"), &own, 0o755);
+    has(&l.expect(0, &["update"]), "is yours");
+    assert_eq!(l.read(".local/bin/buildq"), own);
+}
+
+#[test]
+fn homebase_updates_itself() {
+    let l = Lab::new("self-update");
+    let program = l.path("homebase");
+    fs::copy(env!("CARGO_BIN_EXE_homebase"), &program).unwrap();
+    let old = fs::read(&program).unwrap();
+    let run = |code: i32, args: &[&str]| {
+        let mut c = std::process::Command::new(&program);
+        c.args(args).env_clear().env("HOME", &l.home).env("PATH", &l.tools).env("TMPDIR", &l.base);
+        let d = c.current_dir(&l.base).output().unwrap();
+        let text = String::from_utf8_lossy(&d.stdout).into_owned() + &String::from_utf8_lossy(&d.stderr);
+        assert_eq!(d.status.code(), Some(code), "{args:?}\n{text}");
+        text
+    };
+    run(1, &["self-update"]); // no release
+    let here = concat!("v", env!("CARGO_PKG_VERSION"));
+    l.release("homebase", here);
+    has(&run(0, &["self-update"]), "is up to date");
+
+    let new = l.release("homebase", "v99.0.0");
+    has(&run(0, &["self-update", "--check"]), "v99.0.0 is there");
+    let file = fs::read_dir(l.base.join("releases/homebase/v99.0.0"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|p| !p.ends_with("SHA256SUMS"))
+        .unwrap();
+    fs::write(&file, "something else").unwrap();
+    has(&run(1, &["self-update"]), "sha256");
+    assert!(fs::read(&program).unwrap() == old, "it stays as it was");
+    fs::write(&file, &new).unwrap();
+    has(&run(0, &["self-update"]), "is now v99.0.0");
+    assert_eq!(fs::read_to_string(&program).unwrap(), new);
+}
+
 #[test]
 fn a_git_address_and_a_commit() {
     let mut l = Lab::new("pins");
@@ -192,7 +273,7 @@ fn a_git_address_and_a_commit() {
     let two = commit();
     let file = l.base.join("versions");
     let url = format!("file://{}", l.base.join("git").display());
-    let pin_to = |c: &str| fs::write(&file, format!("BUILDQ_URL={url}\nBUILDQ_COMMIT={c}\n")).unwrap();
+    let pin_to = |c: &str| fs::write(&file, format!("BUILDQ_URL={url}\nBUILDQ_COMMIT={c}\nBUILDQ_TAG=\n")).unwrap();
     l.set("HOMEBASE_TEST_VERSIONS", &l.base.join("versions").display().to_string());
 
     pin_to("1111111111111111111111111111111111111111");
@@ -498,7 +579,7 @@ fn the_start_script() {
     l.hide("cargo");
     let (code, t) = run(&["check"]);
     assert_eq!(code, Some(1));
-    has(&t, "cargo install --locked --git https://github.com/NeoTech/homebase");
+    has(&t, "https://github.com/NeoTech/homebase/releases/latest");
     // A cargo that "builds" a program which shows its words.
     put(&l.tools.join("cargo"), "#!/bin/sh\nmkdir -p \"$CARGO_TARGET_DIR/release\"\nprintf '#!/bin/sh\\necho got \"$@\"\\n' >\"$CARGO_TARGET_DIR/release/homebase\"\nchmod +x \"$CARGO_TARGET_DIR/release/homebase\"\n", 0o755);
     let (code, t) = run(&["install", "--check"]);

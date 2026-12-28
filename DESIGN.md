@@ -40,14 +40,20 @@ small window and with a screen reader, and what was said stays on the screen.
 `toml_edit` to change one session in a settings file and leave the comments and the order as they are.
 The rest is the standard library and the programs that the tools need anyway.
 
-**One file `versions`**, which is inside the program. It has a git address and a full commit for each
-tool. The hash of a commit covers its content, so git does the check. coor comes as a finished
-release; its own installer checks the sha256. A tag alone would not be enough: it can move. `install`
-never changes a version that is there; only `update` does.
+**One file `versions`**, which is inside the program. It has a git address, a release and its full
+commit for each tool. The programs come from the release, and homebase compares each with the sha256
+that the release names; for coor its own installer does that. This finds a broken download. It does not
+find a release that its owner changed later. Where a release has no program for the system, cargo
+builds the commit, and git checks the content by its hash. `install` never changes a version that is
+there; only `update` does.
 
 **Programs go to `~/.local/bin` with a rename.** A running program keeps its old file. The version
-before is kept, for `update --back`. buildq waits for the end of all builds, because the builds of
-two versions would share one pool.
+before is kept, for `update --back`. A build that runs or waits goes on with its old buildq, and both
+versions share one queue.
+
+**A tool may update itself.** Then its file is not the one that homebase wrote. homebase asks the release
+of that version for its checksums: a file with one of them still belongs to homebase, every other one
+is a change by the user and stays.
 
 **A running session is not touched by an update.** `roost restart NAME` does that when the session
 is not busy, and the person decides when.

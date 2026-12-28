@@ -1,13 +1,15 @@
-# What `homebase install` and `homebase update` put in: the address, and the exact commit.
-# git checks the content of a commit by its hash. The program of coor comes from its GitHub
-# release COOR_TAG; the installer of coor checks its sha256.
+# What `homebase install` and `homebase update` put in: the address, the release and its commit.
+# The programs come from the GitHub releases, and homebase (for coor: its installer) checks their
+# sha256. Where a release has no program for a system, cargo builds exactly this commit.
 COOR_URL=https://github.com/NeoTech/agent-swarm
 COOR_COMMIT=cca47703801f6c3f04f072996bae2260d2a3e29b
 COOR_TAG=v0.1.25
 BUILDQ_URL=https://github.com/NeoTech/buildq
-BUILDQ_COMMIT=01bf030ecb3e7f227ac18be749612291670440fa
+BUILDQ_COMMIT=a9c0a98ba3d022886363f4f010442e352098fd32
+BUILDQ_TAG=v0.2.1
 ROOST_URL=https://github.com/NeoTech/roost
-ROOST_COMMIT=d0402d0cfe7d641930664732fd6bfe7168e8116d
+ROOST_COMMIT=f1edd2e6c50e7f10573dbf75b353f2105073f497
+ROOST_TAG=v0.3.0
 # The lowest version of roost that knows profiles, `roost setup` and `roost run`. homebase writes
 # its settings for this one.
 ROOST_MIN=0.2.0

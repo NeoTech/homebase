@@ -53,6 +53,8 @@ pub struct Ctx {
     /// With `dry`: files that would be there by now.
     pretend: BTreeMap<PathBuf, String>,
     work: Option<PathBuf>,
+    /// Files that a dry run would record as they are now.
+    accepted: Vec<PathBuf>,
 }
 
 /// What `put` found.
@@ -98,6 +100,7 @@ impl Ctx {
             incomplete: false,
             pretend: BTreeMap::new(),
             work: None,
+            accepted: Vec::new(),
         })
     }
 
@@ -293,7 +296,8 @@ impl Ctx {
 
     /// homebase wrote it, and nobody changed it since.
     pub fn unchanged(&self, file: &Path) -> bool {
-        file.is_file() && self.recorded(file).is_some_and(|s| sum(file).is_ok_and(|now| now == s))
+        self.accepted.iter().any(|f| f == file)
+            || file.is_file() && self.recorded(file).is_some_and(|s| sum(file).is_ok_and(|now| now == s))
     }
 
     pub fn forget(&self, file: &Path) -> Res {
@@ -309,6 +313,15 @@ impl Ctx {
         self.make_dirs(&self.state)?;
         self.forget(file)?;
         self.append("files", &format!("{tool} {} {}", sum(file)?, file.display()))
+    }
+
+    /// From here on, this file counts as it is now. In a dry run nothing is written.
+    pub fn accept(&mut self, tool: &str, file: &Path) -> Res {
+        if self.dry {
+            self.accepted.push(file.into());
+            return Ok(());
+        }
+        self.record(tool, file)
     }
 
     /// Writes a file of settings, but never over one that is not from homebase or that somebody

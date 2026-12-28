@@ -8,6 +8,7 @@ mod job;
 mod models;
 mod os;
 mod person;
+mod release;
 mod roost;
 mod sys;
 mod tools;
@@ -61,6 +62,7 @@ Makes one server ready for several coding agents.
   homebase login [NAME...]          the steps that only a person can do, one by one
   homebase update [TOOL...]         the versions that this homebase knows
   homebase update --back TOOL       the version before
+  homebase self-update [--check]    the newest release of homebase itself
   homebase remove [TOOL...]         takes out what homebase put in, and nothing else
 
   --dry-run    only say what would change (also: --check)
@@ -337,6 +339,11 @@ fn real_main() -> Res {
             };
             go(c, &how, &|c| c.step(|c| tools::go_back(c, tool)).map(|_| ()))
         }
+        "self-update" => {
+            a.no_words("self-update")?;
+            a.end()?;
+            release::self_update(c)
+        }
         "remove" | "uninstall" => {
             let tools = tools::pick(&a.words)?;
             a.end()?;
@@ -353,7 +360,7 @@ fn real_main() -> Res {
 /// The other commands write logins, or settings for services and sessions, and nothing of that is
 /// ready for Windows.
 fn works_on_windows(words: &[String]) -> Res {
-    const GOOD: [&str; 7] = ["check", "doctor", "install", "update", "remove", "uninstall", "help"];
+    const GOOD: [&str; 8] = ["self-update", "check", "doctor", "install", "update", "remove", "uninstall", "help"];
     match words.first() {
         Some(w) if GOOD.contains(&w.as_str()) => Ok(()),
         Some(w) if w == "setup" || w == "login" || w.starts_with("worker") || w == "profile" => usage(format!(

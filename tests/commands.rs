@@ -579,7 +579,7 @@ fn the_start_script() {
     l.hide("cargo");
     let (code, t) = run(&["check"]);
     assert_eq!(code, Some(1));
-    has(&t, "cargo install --locked --git https://github.com/NeoTech/homebase");
+    has(&t, "https://github.com/NeoTech/homebase/releases/latest");
     // A cargo that "builds" a program which shows its words.
     put(&l.tools.join("cargo"), "#!/bin/sh\nmkdir -p \"$CARGO_TARGET_DIR/release\"\nprintf '#!/bin/sh\\necho got \"$@\"\\n' >\"$CARGO_TARGET_DIR/release/homebase\"\nchmod +x \"$CARGO_TARGET_DIR/release/homebase\"\n", 0o755);
     let (code, t) = run(&["install", "--check"]);

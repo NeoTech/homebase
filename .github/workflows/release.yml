@@ -1,11 +1,11 @@
 # A tag vX.Y.Z on main builds the programs, tries each one, and makes the release on GitHub.
-# In a pull request the same builds run, and nothing is published.
+# Started by hand ("Run workflow") it only builds and tests: for a change that is about one system.
 name: release
 
 on:
   push:
     tags: ["v*.*.*"]
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -22,7 +22,6 @@ jobs:
           # musl: one file that needs no library, so it runs on each Linux.
           - { runner: ubuntu-24.04, target: x86_64-unknown-linux-musl, name: linux-x86_64 }
           - { runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, name: linux-arm64 }
-          - { runner: macos-15-intel, target: x86_64-apple-darwin, name: macos-x86_64 }
           - { runner: macos-15, target: aarch64-apple-darwin, name: macos-arm64 }
           - { runner: windows-2025, target: x86_64-pc-windows-gnu, name: windows-x86_64, exe: .exe }
     runs-on: ${{ matrix.runner }}
@@ -73,6 +72,18 @@ jobs:
         # Not from the bash of Git: the environment is lost between the two.
         shell: pwsh
         run: C:\msys64\usr\bin\bash.exe -l tests/msys2.sh "release/$env:FILE"
+      - name: Put buildq in, use it, take it out
+        if: runner.os == 'macOS'
+        run: |
+          homebase=$PWD/release/$FILE
+          export CARGO_HOME=$HOME/.cargo RUSTUP_HOME=$HOME/.rustup HOME=$RUNNER_TEMP/home
+          mkdir "$HOME"
+          "$homebase" install buildq
+          "$homebase" install buildq | grep "Nothing changed."
+          "$HOME/.local/bin/buildq" --status
+          "$HOME/.local/bin/buildq" cargo --version
+          "$homebase" remove buildq
+          test ! -e "$HOME/.local/bin/buildq"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ matrix.name }}
@@ -102,6 +113,6 @@ jobs:
           awk -v v="## ${TAG#v}" '$0 == v {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > notes.md
           grep -q . notes.md
           cd release
-          [ "$(ls | wc -l)" = 5 ]
+          [ "$(ls | wc -l)" = 4 ]
           sha256sum homebase-* | tee SHA256SUMS
           gh release create "$TAG" --verify-tag --title "homebase ${TAG#v}" --notes-file ../notes.md ./*

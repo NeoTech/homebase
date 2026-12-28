@@ -34,7 +34,7 @@ Or download the finished program from the
     curl -fLO "$u/$f" -fLO "$u/SHA256SUMS"
     sha256sum --ignore-missing -c SHA256SUMS && install -D "$f" ~/.local/bin/homebase
 
-The other files are `homebase-linux-arm64`, `homebase-macos-arm64`, `homebase-macos-x86_64` and
+The other files are `homebase-linux-arm64`, `homebase-macos-arm64` (Apple Silicon) and
 `homebase-windows-x86_64.exe`. homebase still needs Rust to build buildq and roost.
 
 Or from a clone. The first start builds the program:
